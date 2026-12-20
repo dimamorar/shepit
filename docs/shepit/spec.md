@@ -13,7 +13,7 @@ Where it lands in the code: [architecture.md](architecture.md). Why the Android 
 ## Capabilities
 
 1. **Background recording.** A recording started from the keyboard continues while the keyboard is hidden, another app is in front, or the screen is off. The floating button and the accessibility service are not required.
-2. **Lock-screen start.** A Quick Settings tile starts and stops a recording from the lock screen and from any app. An app widget doing the same is optional.
+2. **Lock-screen start.** A Quick Settings tile starts and stops a recording from the lock screen and from any app. An app widget does the same from the home screen.
 3. **Notes as Markdown.** A transcript is saved as a new `.md` file in the chosen folder. Audio and text wait in a persistent queue while the network or the folder is unavailable.
 
 ## Invariants
@@ -48,7 +48,7 @@ Why a separate service: upstream ends a keyboard recording when the keyboard win
 - The trampoline, when recording: sends stop-and-save to the service and finishes.
 - The keyboard and the widget start the service through the same trampoline, so there is one start path.
 - The tile shows active or inactive, with a subtitle, in step with the recording.
-- Optional: an app widget with one start/stop button that fires the same `PendingIntent`. Off by default.
+- An app widget in sizes 2×1 and 2×2 fires the same `PendingIntent` and shows the same states as the tile. It is built after the tile.
 
 ## Module C: Markdown notes and the queue
 
@@ -77,6 +77,16 @@ created_at: YYYY-MM-DDTHH:mm:ss+HH:MM
 - A provider error, no network or a timeout leaves the audio queued and schedules a retry that waits for a connection and backs off exponentially.
 - A transcript that cannot be written keeps its text in `PENDING_WRITE`, so the retry writes the file without paying for transcription again.
 - Settings show the number of queued items, the last error, "retry now" and "share" for the case of a folder that cannot be reached.
+
+## Module D: app screens
+
+How each screen looks, and the states it shows: [ui.md](ui.md) and the mockup it points to.
+
+- **Home screen.** The app opens on a screen that states whether a note can be recorded now, lists today's notes, and has one button that starts and stops a recording in "save to file" mode through the trampoline. Upstream's settings stay reachable from it.
+- **Recent notes.** The app keeps the text of the last 20 notes in its own storage to show them on the home screen and the widget. It does not read the notes folder, and the folder stays append-only.
+- **Voice notes section.** The folder and queue settings of Module C, the background-recording switch, the tile and widget shortcuts, and the battery-optimisation state.
+- **"Saved" notice.** After a note is written, a notification says so and removes itself after a few seconds. On the lock screen it is the only confirmation.
+- **First run.** A welcome screen and five steps on top of upstream's keyboard setup: keyboard, permissions, provider, folder, quick launch. Every step can be skipped.
 
 ## Edge cases
 

@@ -56,7 +56,7 @@ The stashed audio goes to `filesDir/dictate_interrupted.wav` and is offered for 
 Start triggers
   keyboard record button ─┐
   Quick Settings tile ────┼─► CaptureTrampolineActivity
-  app widget (optional) ──┘   (transparent, shown over the lock screen)
+  app widget ─────────────┘   (transparent, shown over the lock screen)
                                         │
                                         ▼
                               VoiceNoteCaptureService

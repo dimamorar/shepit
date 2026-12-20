@@ -9,6 +9,7 @@ Tasks: Beads, prefix `shepit-`; the owner reads them on `https://work.morar.dev/
 - Feature work: `docs/shepit/spec.md` says what to build and how it is accepted; `docs/shepit/architecture.md` says where it lands in upstream's code.
 - A file that exists upstream, or an upstream merge: `docs/shepit/upstream.md`.
 - Foreground services, the lock screen, the tile, or a choice of provider or test service: `docs/shepit/research.md`.
+- Anything the user sees: a screen, the tile, the notification, the widget, a colour, an icon. `docs/shepit/ui.md` says what each surface allows and what the owner approved; a new look is mocked and approved before it is built.
 - Building, CI, or handing a build to the owner: `docs/shepit/build-and-verify.md`.
 - An unfamiliar term: `docs/shepit/glossary.md`.
 

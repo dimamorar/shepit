@@ -41,7 +41,7 @@ Every two to four weeks, or when an upstream fix is wanted.
 
 ### Added: Shepit only
 
-`AGENTS.md`, `CLAUDE.md`, `docs/shepit/`, `.beads/`, `.github/workflows/ci.yml`.
+`AGENTS.md`, `CLAUDE.md`, `docs/shepit/`, `mockups/`, `.beads/`, `.github/workflows/ci.yml`.
 
 ### Modified upstream source files
 
