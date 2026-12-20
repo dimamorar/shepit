@@ -8,7 +8,7 @@ Proposed, not approved. The mockup is `mockups/ui/index.html`, published at `$PC
 
 ## Process
 
-A new screen, a changed layout or a new visual state is mocked first and built after the owner says "ok" (owner, 2026-12-20). Follow the skill at `~/.agents/skills/mockups/SKILL.md`: static HTML under `mockups/<feature>/`, every reviewable unit marked with `data-block`, the whole `mockups/` directory pushed as project `shepit`. Mockup text is in Russian, because the owner reads it; app strings are English with translations.
+A new screen, a changed layout or a new visual state is mocked first and built after the owner says "ok". Follow the skill at `~/.agents/skills/mockups/SKILL.md`: static HTML under `mockups/<feature>/`, every reviewable unit marked with `data-block`, the whole `mockups/` directory pushed as project `shepit`. Mockup text is in Russian, because the owner reads it; app strings are English with translations.
 
 ## What can be designed where
 
