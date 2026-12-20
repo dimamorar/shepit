@@ -4,16 +4,59 @@ How Shepit looks on each surface, and how a UI change gets agreed. Beads task: `
 
 ## Status
 
-No approved design yet. The first mockup (`mockups/ui/index.html`) was rejected by the owner on 2026-12-20: the layout and the icons are not acceptable. It is being redone; treat nothing in it as a decision.
+No approved design yet. The second mockup (`mockups/ui/index.html`, styles in `mockups/ui/assets/ui.css`) is published and waits for the owner's review. Treat nothing in it as a decision until the owner says "ok".
+
+The first mockup was rejected by the owner on 2026-12-20: the layout and the icons were not acceptable. It read as a specification sheet: small phones, a generic settings list, hand-drawn glyphs, and a redrawn keyboard.
 
 Decided by the owner on 2026-12-20:
 
-- The keyboard layout is not touched at all. Shepit designs the surfaces around the keyboard, never the keys, rows or their arrangement.
-- The bar is a modern mobile app, at the level of the best voice-dictation products. Study them before drawing: Wispr Flow, Typeless, and the others the owner names in the task.
+- The keyboard layout is not touched at all. Shepit designs the surfaces around the keyboard, never the keys, rows or their arrangement. The mockup does not draw the keyboard.
+- The bar is a modern mobile app, at the level of the best voice-dictation products.
+
+## References
+
+Studied from their Google Play listings on 2026-12-20. The owner named Wispr Flow and Typeless. The third name was heard as "Aurora"; no voice product of that name was found, so Aqua Voice was taken as the closest match in sound and in standing. The owner has not confirmed that substitution.
+
+| Product | What it does well | What the mockup takes |
+|---|---|---|
+| Wispr Flow | Warm paper background, a serif with an italic word in headlines, one lilac accent | The recording capsule (cancel, live waveform, confirm); a serif italic next to a plain sans; first run as one question per screen with a segmented progress bar |
+| Typeless | Airy light screens, white cards, one near-black button | One large dark button in the thumb zone that changes while recording; large cards with a 28 px radius and no shadows; two-word hints |
+| Aqua Voice | Monochrome with a single coloured dot | Colour appears only where a recording is live; very large tight headlines; state is told by text and icon, not by colouring the screen |
+
+## Proposal in the second mockup
+
+Everything below is proposed, not decided.
+
+- **Direction.** Paper, ink and one accent. The accent means one thing: a recording is running. Green and amber appear only as small marks for "saved" and "needs action".
+- **Palette.** Light: paper `#F6F3EC`, card `#FFFFFF`, tone `#ECE8DE`, ink `#17160F`. Dark: paper `#0F0F0D`, card `#1B1B18`, tone `#282823`, ink `#F4F1E8`. Accent candidates: ember `#FF5A2B` (recommended), iris `#6B4EFF`, azure `#1F6BFF`. The full token list is at the top of `ui.css`.
+- **Type.** Onest for the interface, Source Serif 4 for note text and for the italic word in headlines. Both are OFL and cover Cyrillic. The serif marks the user's own words.
+- **Mark.** Three bars over a line: the letter Ш of "шепіт", voice levels, and a line of text. The bars take uneven heights while recording. Alternatives shown: a fading wave and a rounded Ш.
+- **Icons.** Lucide (ISC) in the app and the widget, inlined as an SVG sprite. System surfaces in the mockup use Material Symbols, as the phone does.
+- **Rule for every surface.** A button shows the action, text shows the state.
+- **Home screen.** A headline that states the state, today's notes, three entry rows, one button docked at the bottom. Six states: ready, recording, transcribing, saved, waiting for network, folder unavailable.
+- **Voice notes section.** Three cards: folder, launch, queue. A queue screen and an empty state for a folder that is not chosen.
+- **Widget.** Sizes 1×1, 2×1, 2×2 and 4×1 in the six states. The timer is a system chronometer; the waveform is a still image, because widgets cannot animate per frame.
+- **Tile and notification.** Drawn inside the platform limits below: mark, label, subtitle and state for the tile; mark, accent colour, texts, chronometer and actions for the notification.
+- **First run.** Five steps on top of upstream's keyboard setup: keyboard, permissions, provider, folder, quick launch.
+
+## Waiting for the owner
+
+1. The direction: paper, ink and one accent.
+2. The accent: ember, iris or azure.
+3. The fonts: Onest with Source Serif 4, or one sans everywhere.
+4. The mark, and whether the icon background is ink or the accent.
+5. Recent notes on the home screen. They need the app to keep the text of the last notes; the specification does not have that yet.
+6. Whether the first run is built now or stays as upstream's setup.
+7. Which widget sizes ship (2×1 and 2×2 recommended), and whether the widget comes before the tile.
+8. Whether the widget editor needs more than "look" and "what to show".
+9. Whether a "saved" notification is shown for a few seconds or the note is saved silently.
+10. Whether Aqua Voice is the third reference the owner meant.
 
 ## Process
 
 A new screen, a changed layout or a new visual state is mocked first and built after the owner says "ok". Follow the skill at `~/.agents/skills/mockups/SKILL.md`: static HTML under `mockups/<feature>/`, every reviewable unit marked with `data-block`, the whole `mockups/` directory pushed as project `shepit`. Mockup text is in Russian, because the owner reads it; app strings are English with translations.
+
+Icons in a mockup come from a real icon set, inlined as SVG; none are drawn by hand. Before publishing, take screenshots of every screen and look at them next to the references.
 
 ## What can be designed where
 
