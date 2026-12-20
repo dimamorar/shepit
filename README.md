@@ -51,6 +51,7 @@ Every pull request is built and unit-tested by GitHub Actions, and the debug APK
 | [AGENTS.md](AGENTS.md) | Start here if you are a coding agent, or a person who wants the rules in one page. |
 | [docs/shepit/spec.md](docs/shepit/spec.md) | What Shepit adds and how it is accepted. |
 | [docs/shepit/architecture.md](docs/shepit/architecture.md) | The upstream code it touches and the design on top. |
+| [docs/shepit/ui.md](docs/shepit/ui.md) | How it looks on each surface, and what Android lets an app decide there. |
 | [docs/shepit/research.md](docs/shepit/research.md) | Android restrictions, related forks, services considered. |
 | [docs/shepit/upstream.md](docs/shepit/upstream.md) | How Shepit stays in step with upstream, and every place it differs. |
 | [docs/shepit/build-and-verify.md](docs/shepit/build-and-verify.md) | Building, CI, and checking a build on the device. |

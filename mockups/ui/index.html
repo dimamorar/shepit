@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shepit — UI: палитра, плитка, уведомление, виджет</title>
+<style>
+  /* Palettes. Each defines the same tokens; the switcher sets data-palette on <body>. */
+  body[data-palette="dusk"] {
+    --brand:#A99CFF; --on-brand:#17143A; --brand-deep:#5B4FD6;
+    --surface:#15162B; --surface-2:#22244A; --text:#ECEBFF; --dim:#A3A4C9;
+    --l-surface:#F3F1FF; --l-surface-2:#E2DEFF; --l-text:#1B1B3A; --l-dim:#5E5F86;
+    --rec:#FF7A6B; --work:#C9A8FF; --ok:#6FD6A8; --wait:#F2C063; --err:#FF5C7A;
+  }
+  body[data-palette="paper"] {
+    --brand:#E8B062; --on-brand:#2B1D08; --brand-deep:#9A5B13;
+    --surface:#1E1C19; --surface-2:#332E27; --text:#F6EFE3; --dim:#B5AA99;
+    --l-surface:#FAF6EE; --l-surface-2:#EFE6D4; --l-text:#2A241B; --l-dim:#75695A;
+    --rec:#EF6A55; --work:#D9C29A; --ok:#8FC98A; --wait:#E8B062; --err:#E5484D;
+  }
+  body[data-palette="system"] {
+    --brand:#A8C7FA; --on-brand:#062E6F; --brand-deep:#0B57D0;
+    --surface:#1B1F27; --surface-2:#2A303B; --text:#E3E8F2; --dim:#A6AEBD;
+    --l-surface:#EEF3FC; --l-surface-2:#DCE6F8; --l-text:#1A1C22; --l-dim:#5A6170;
+    --rec:#FF8A80; --work:#C2C7FF; --ok:#7DD9A0; --wait:#F3C568; --err:#FF6B6B;
+  }
+  /* What the system draws itself. Not ours to choose: fixed here so the constraint is visible. */
+  :root { --sys:#A8C7FA; --on-sys:#062E6F; --sys-tile:#2B2F36; --sys-text:#E6E8EC; --sys-dim:#A9AEB8; --sys-bg:#101216; }
+
+  * { box-sizing:border-box; }
+  body { margin:0; background:#0B0C10; color:#E8E9EE; font:15px/1.5 "Google Sans Text","Roboto",system-ui,-apple-system,"Segoe UI",sans-serif; }
+  .wrap { max-width:1120px; margin:0 auto; padding:0 20px 80px; }
+  header.top { position:sticky; top:0; z-index:5; background:rgba(11,12,16,.92); backdrop-filter:blur(8px); border-bottom:1px solid #23252d; }
+  header.top .wrap { padding:12px 20px; display:flex; gap:14px; align-items:center; flex-wrap:wrap; }
+  header.top b { font-size:16px; }
+  .switch { display:flex; gap:8px; flex-wrap:wrap; margin-left:auto; }
+  .switch button { font:inherit; color:#E8E9EE; background:#1A1C23; border:1px solid #30333d; border-radius:999px; padding:7px 14px; cursor:pointer; display:flex; gap:8px; align-items:center; }
+  .switch button i { width:12px; height:12px; border-radius:50%; display:block; }
+  .switch button[aria-pressed="true"] { border-color:#fff; background:#262933; }
+  h1 { font-size:28px; margin:36px 0 8px; }
+  h2 { font-size:21px; margin:56px 0 6px; padding-top:8px; border-top:1px solid #23252d; }
+  h3 { font-size:14px; font-weight:600; margin:0 0 10px; color:#C9CBD6; }
+  p { margin:6px 0; max-width:780px; color:#B9BBC6; }
+  .rule { display:grid; grid-template-columns:1fr 1fr; gap:12px; max-width:780px; margin:14px 0 22px; }
+  .rule div { background:#14161c; border:1px solid #23252d; border-radius:12px; padding:12px 14px; }
+  .rule b { display:block; font-size:12px; letter-spacing:.04em; text-transform:uppercase; color:#8C8FA0; margin-bottom:4px; }
+  .rule div { color:#C9CBD6; font-size:14px; }
+  .row { display:flex; gap:28px; flex-wrap:wrap; align-items:flex-start; }
+  .cap { font-size:13px; color:#9CA0AE; margin-top:10px; max-width:300px; }
+  .ask { background:#16181f; border:1px solid #2c2f3a; border-left:3px solid var(--brand); border-radius:10px; padding:14px 16px; max-width:780px; margin:18px 0; }
+  .ask ol { margin:6px 0 0; padding-left:20px; color:#D5D7E0; }
+
+  /* Palette cards */
+  .pal { width:330px; background:#14161c; border:1px solid #23252d; border-radius:16px; padding:16px; cursor:pointer; }
+  .pal.on { border-color:#fff; }
+  .pal .sw { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; margin:12px 0; }
+  .pal .sw span { height:44px; border-radius:10px; display:block; }
+  .pal small { color:#9CA0AE; display:block; }
+  .tokens { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; max-width:780px; margin-top:14px; }
+  .tok { background:#14161c; border:1px solid #23252d; border-radius:12px; padding:10px; font-size:13px; }
+  .tok i { display:block; height:34px; border-radius:8px; margin-bottom:8px; }
+  .tok span { color:#9CA0AE; display:block; }
+
+  /* Phone */
+  .phone.short { height:470px; }
+  .phone.tall { height:auto; min-height:620px; }
+  .phone.tall .app { height:auto; min-height:604px; padding-bottom:18px; }
+  .phone { width:300px; height:620px; border-radius:38px; border:8px solid #23252d; background:var(--sys-bg); position:relative; overflow:hidden; flex:none; color:var(--sys-text); }
+  .sb { height:34px; display:flex; align-items:center; justify-content:space-between; padding:0 20px; font-size:12px; font-weight:600; }
+  .sb .r { display:flex; gap:6px; align-items:center; }
+  .mic-dot { background:#3DDC84; color:#04210f; border-radius:999px; padding:2px 7px; font-size:10px; display:flex; align-items:center; gap:3px; }
+  .lock { text-align:left; padding:40px 26px 0; }
+  .lock .clock { font-size:76px; line-height:.95; font-weight:500; letter-spacing:-2px; }
+  .lock .date { color:var(--sys-dim); margin-top:10px; }
+  .wall { background:radial-gradient(120% 80% at 20% 0%, #2a3350 0%, #12151f 60%, #0b0d13 100%); }
+  .hint { position:absolute; bottom:18px; left:0; right:0; text-align:center; font-size:12px; color:var(--sys-dim); }
+
+  /* Quick Settings: the system draws these, including the colours */
+  .qs { padding:8px 14px 0; }
+  .tiles { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .tile { height:64px; border-radius:26px; background:var(--sys-tile); display:flex; align-items:center; gap:10px; padding:0 14px; color:var(--sys-text); min-width:0; }
+  .tile svg { width:22px; height:22px; flex:none; }
+  .tile div { min-width:0; }
+  .tile b { display:block; font-size:13px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tile small { display:block; font-size:11px; color:var(--sys-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tile.on { background:var(--sys); color:var(--on-sys); }
+  .tile.on small { color:var(--on-sys); opacity:.8; }
+  .tile.off-na { opacity:.45; }
+  .tile.sm { width:64px; padding:0; justify-content:center; border-radius:50%; }
+  .phone .tile { height:58px; padding:0 9px; gap:7px; }
+  .phone .tile svg { width:18px; height:18px; }
+  .phone .tile b { font-size:11.5px; }
+  .phone .tile small { font-size:9.5px; }
+  .tile.ours { outline:2px dashed #ffffff55; outline-offset:3px; }
+  .states { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:14px; max-width:860px; }
+  .states > div { background:var(--sys-bg); border:1px solid #23252d; border-radius:16px; padding:12px; }
+  .states h3 { margin-bottom:8px; }
+
+  /* Notifications: system template; ours are icon, accent, texts, actions */
+  .notif { background:#22252c; border-radius:22px; padding:12px 14px; margin:8px 12px; color:var(--sys-text); }
+  .notif .h { display:flex; align-items:center; gap:7px; font-size:11px; color:var(--sys-dim); }
+  .notif .h svg { width:14px; height:14px; color:var(--brand); }
+  .notif .h em { font-style:normal; color:var(--brand); font-weight:600; }
+  .notif .t { font-size:14px; font-weight:600; margin-top:6px; }
+  .notif .d { font-size:13px; color:var(--sys-dim); }
+  .notif .a span { white-space:nowrap; }
+  .notif .a { display:flex; gap:18px; margin-top:10px; font-size:13px; font-weight:600; color:var(--brand); }
+  .nlist { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:6px 14px; max-width:960px; }
+  .nlist .notif { margin:0 0 6px; }
+  .nlist h3 { margin:10px 0 6px; }
+
+  /* Widgets: fully ours */
+  .home { padding:14px 8px; }
+  .wgrid { display:grid; grid-template-columns:repeat(4,60px); grid-auto-rows:62px; gap:8px; justify-content:center; }
+  .wgrid .w { padding:0 8px; gap:8px; border-radius:24px; }
+  .wgrid .w .btn { width:38px; height:38px; }
+  .wgrid .w .btn svg { width:18px; height:18px; }
+  .wgrid .w b { font-size:11.5px; }
+  .wgrid .w small, .wgrid .w .q { font-size:9.5px; }
+  .wgrid .w.s22 { padding:10px; }
+  .wgrid .w.s22 .note { font-size:10px; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; flex:none; }
+  .wgrid .w.s11 .btn { width:54px; height:54px; }
+  .w { background:var(--surface); color:var(--text); border-radius:28px; display:flex; align-items:center; gap:10px; padding:0 10px; min-width:0; box-shadow:0 2px 10px #0006; }
+  .w.light { background:var(--l-surface); color:var(--l-text); box-shadow:0 1px 6px #0002; }
+  .w .btn { width:46px; height:46px; border-radius:50%; background:var(--brand); color:var(--on-brand); display:grid; place-items:center; flex:none; }
+  .w.light .btn { background:var(--brand-deep); color:#fff; }
+  .w .btn svg { width:22px; height:22px; }
+  .w b { display:block; font-size:13px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .w small { display:block; font-size:11px; color:var(--dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .w.light small { color:var(--l-dim); }
+  .w > div { min-width:0; }
+  .w.s11 { grid-column:span 1; padding:0; justify-content:center; background:transparent; box-shadow:none; }
+  .w.s11 .btn { width:58px; height:58px; }
+  .w.s21 { grid-column:span 2; }
+  .w.s41 { grid-column:span 4; }
+  .w.s22 { grid-column:span 2; grid-row:span 2; flex-direction:column; align-items:stretch; padding:12px; gap:8px; }
+  .w.s22 .top { display:flex; align-items:center; gap:10px; }
+  .w.s22 .note { font-size:11.5px; line-height:1.35; color:var(--dim); background:var(--surface-2); border-radius:14px; padding:8px 10px; flex:1; overflow:hidden; }
+  .w.light.s22 .note { background:var(--l-surface-2); color:var(--l-dim); }
+  .w .q { margin-left:auto; font-size:11px; background:var(--surface-2); color:var(--text); border-radius:999px; padding:3px 9px; flex:none; }
+  .w.rec .btn { background:var(--rec); color:#2a0b06; }
+  .w.work .btn { background:var(--work); color:#1d1140; }
+  .w.wait .btn { background:var(--wait); color:#2b1d05; }
+  .w.err .btn { background:var(--err); color:#2b0510; }
+  .w.rec b { color:var(--rec); }
+  .ico-app { width:48px; height:48px; border-radius:50%; background:#3a3f4b; margin:0 auto; }
+  .wrow { display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin-bottom:10px; }
+  .wrow .w { height:66px; width:190px; }
+  .wrow span { font-size:13px; color:#9CA0AE; }
+  .board { background:#191b22; border:1px solid #23252d; border-radius:16px; padding:16px; max-width:780px; }
+  .board.lightbg { background:#dfe3ec; }
+
+  /* App screens: ours, Material 3 in the palette */
+  .app { background:var(--surface); color:var(--text); height:100%; }
+  .app .bar { padding:10px 18px 8px; font-size:19px; font-weight:500; }
+  .app .sec { font-size:12px; color:var(--brand); font-weight:600; padding:12px 18px 2px; }
+  .item { padding:9px 18px; display:flex; gap:12px; align-items:center; }
+  .item > div:not(.tog) { min-width:0; flex:1; }
+  .item b { display:block; font-size:14px; font-weight:500; }
+  .item small { display:block; font-size:12px; color:var(--dim); }
+  .tog { flex:0 0 44px; width:44px; height:26px; border-radius:999px; background:var(--brand); position:relative; flex:none; }
+  .tog::after { content:""; position:absolute; right:3px; top:3px; width:20px; height:20px; border-radius:50%; background:var(--on-brand); }
+  .tog.off { background:var(--surface-2); }
+  .tog.off::after { right:auto; left:3px; background:var(--dim); }
+  .pill { font-size:12px; font-weight:600; border:1px solid var(--brand); color:var(--brand); border-radius:999px; padding:5px 12px; flex:none; }
+  .pill.fill { background:var(--brand); color:var(--on-brand); }
+  .okdot { color:var(--ok); }
+  .seg { display:flex; background:var(--surface-2); border-radius:999px; padding:3px; margin:4px 18px 6px; font-size:12px; }
+  .seg span { flex:1; text-align:center; padding:6px 0; border-radius:999px; color:var(--dim); }
+  .seg span.on { background:var(--brand); color:var(--on-brand); font-weight:600; }
+  .preview { margin:8px 18px 4px; background:linear-gradient(135deg,#2a3350,#12151f); border-radius:20px; padding:18px; display:grid; place-items:center; }
+  .preview .w { width:170px; height:66px; }
+
+  /* Keyboard */
+  .kb { position:absolute; left:0; right:0; bottom:0; background:var(--surface); color:var(--text); padding:8px 8px 14px; border-radius:18px 18px 0 0; }
+  .chips { display:flex; gap:6px; overflow:hidden; margin-bottom:8px; }
+  .chips span { background:var(--surface-2); border-radius:999px; padding:6px 11px; font-size:12px; white-space:nowrap; }
+  .recbtn { height:92px; border-radius:24px; background:var(--rec); color:#2a0b06; display:flex; flex-direction:column; align-items:center; justify-content:center; font-weight:600; }
+  .recbtn span { font-size:26px; letter-spacing:1px; }
+  .recbtn small { font-size:12px; font-weight:500; }
+  .bg-note { font-size:11.5px; color:var(--dim); text-align:center; margin:7px 0; }
+  .edits { display:grid; grid-template-columns:repeat(7,1fr); gap:5px; margin-bottom:6px; }
+  .edits span, .bottom span { background:var(--surface-2); border-radius:12px; height:36px; display:grid; place-items:center; font-size:11px; color:var(--dim); }
+  .bottom { display:grid; grid-template-columns:1fr 5fr 1.4fr; gap:5px; }
+  .bottom span.go { background:var(--brand); color:var(--on-brand); font-weight:600; }
+  .field { margin:14px; background:#1b1e25; border-radius:14px; padding:12px; font-size:13px; color:var(--sys-dim); }
+
+  /* Icon */
+  .icons { display:flex; gap:26px; flex-wrap:wrap; }
+  .ic { text-align:center; font-size:13px; color:#9CA0AE; }
+  .ic .a { width:96px; height:96px; border-radius:28px; display:grid; place-items:center; margin:0 auto 8px; background:var(--surface); color:var(--brand); border:1px solid #2c2f3a; }
+  .ic .a.inv { background:var(--brand); color:var(--on-brand); }
+  .ic .a svg { width:52px; height:52px; }
+  .ic .m { width:96px; height:96px; display:grid; place-items:center; margin:0 auto 8px; color:#fff; }
+  .ic .m svg { width:40px; height:40px; }
+  @media (max-width:700px){ .rule{grid-template-columns:1fr;} .switch{margin-left:0;} }
+</style>
+</head>
+<body data-palette="dusk">
+
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="g" viewBox="0 0 24 24"><g fill="currentColor"><rect x="3" y="4" width="3.2" height="16" rx="1.6"/><rect x="8.6" y="7" width="3.2" height="10" rx="1.6"/><rect x="14.2" y="9.5" width="3.2" height="5" rx="1.6"/><circle cx="20.4" cy="12" r="1.6"/></g></symbol>
+  <symbol id="g2" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor" stroke="none"/><path d="M6 11.5a6 6 0 0 0 12 0"/><path d="M12 17.5V21"/></g></symbol>
+  <symbol id="stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2.5" fill="currentColor"/></symbol>
+  <symbol id="dots" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="6" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="18" cy="12" r="2"/></g></symbol>
+  <symbol id="cloud" viewBox="0 0 24 24"><path fill="currentColor" d="M7 18a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17 8.5a4.5 4.5 0 0 1 .5 8.97L7 18Z"/><path stroke="#000" stroke-opacity=".55" stroke-width="2" stroke-linecap="round" d="M5 4l14 16"/></symbol>
+  <symbol id="warn" viewBox="0 0 24 24"><path fill="currentColor" d="M12 3 2.5 20h19L12 3Zm-1 7h2v5h-2v-5Zm0 6.5h2v2h-2v-2Z"/></symbol>
+  <symbol id="wifi" viewBox="0 0 24 24"><path fill="currentColor" d="M12 19.5 2 8.5a14 14 0 0 1 20 0l-10 11Z"/></symbol>
+  <symbol id="bt" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="m7 8 10 8-5 4V4l5 4-10 8"/></symbol>
+  <symbol id="torch" viewBox="0 0 24 24"><path fill="currentColor" d="M8 3h8v3l-2 3v11h-4V9L8 6V3Z"/></symbol>
+  <symbol id="moon" viewBox="0 0 24 24"><path fill="currentColor" d="M14 3a9 9 0 1 0 7 13A8 8 0 0 1 14 3Z"/></symbol>
+</svg>
+
+<header class="top"><div class="wrap">
+  <b>Shepit · UI</b>
+  <div class="switch" data-block="Переключатель палитры">
+    <button data-p="dusk" aria-pressed="true"><i style="background:#A99CFF"></i>Сумерки</button>
+    <button data-p="paper" aria-pressed="false"><i style="background:#E8B062"></i>Бумага</button>
+    <button data-p="system" aria-pressed="false"><i style="background:#A8C7FA"></i>Как у системы</button>
+  </div>
+</div></header>
+
+<div class="wrap">
+
+<h1>Как выглядит Shepit</h1>
+<p>Первый проход по всем новым поверхностям: палитра, иконка, плитка в шторке («шорткат»), уведомление записи, виджет, редактор виджета, раздел настроек и клавиатура во время фоновой записи. Переключатель палитры сверху перекрашивает всю страницу.</p>
+<div class="ask" data-block="Что нужно решить">
+  <b>Что нужно от тебя.</b> Нажми на элемент и оставь комментарий. Решить надо четыре вещи:
+  <ol>
+    <li>Палитра: «Сумерки», «Бумага» или без своей палитры, как у системы.</li>
+    <li>Иконка: «Затихающая волна» или «Микрофон».</li>
+    <li>Виджет: какой размер основной и нужен ли он вообще до плитки.</li>
+    <li>Редактор виджета: что из настроек оставить.</li>
+  </ol>
+</div>
+
+<h2>1. Палитра</h2>
+<p>«Шепіт» — шёпот: тихий, тёмный интерфейс с одним спокойным акцентом. Красно-коралловый занят под запись и больше нигде не используется.</p>
+<div class="row">
+  <div class="pal on" data-p="dusk" data-block="Палитра «Сумерки»">
+    <h3>Сумерки — рекомендую</h3>
+    <div class="sw"><span style="background:#15162B"></span><span style="background:#22244A"></span><span style="background:#A99CFF"></span><span style="background:#FF7A6B"></span><span style="background:#F3F1FF"></span></div>
+    <small>Чернильно-синий фон, лавандовый акцент. Узнаётся на любых обоях, запись хорошо контрастирует.</small>
+  </div>
+  <div class="pal" data-p="paper" data-block="Палитра «Бумага»">
+    <h3>Бумага</h3>
+    <div class="sw"><span style="background:#1E1C19"></span><span style="background:#332E27"></span><span style="background:#E8B062"></span><span style="background:#EF6A55"></span><span style="background:#FAF6EE"></span></div>
+    <small>Графит и тёплая охра, ближе к заметкам и Obsidian. Охра стоит рядом с жёлтым «ждёт сети», их легче спутать.</small>
+  </div>
+  <div class="pal" data-p="system" data-block="Палитра «Как у системы»">
+    <h3>Как у системы</h3>
+    <div class="sw"><span style="background:#1B1F27"></span><span style="background:#2A303B"></span><span style="background:#A8C7FA"></span><span style="background:#FF8A80"></span><span style="background:#EEF3FC"></span></div>
+    <small>Своей палитры нет: цвета берутся из обоев (Material You). Здесь пример для синих обоев. Ничего не выбивается, но и своего лица нет.</small>
+  </div>
+</div>
+<div class="tokens" data-block="Цвета состояний">
+  <div class="tok"><i style="background:var(--brand)"></i>Акцент<span>готов к записи, кнопки</span></div>
+  <div class="tok"><i style="background:var(--rec)"></i>Запись<span>только пока идёт запись</span></div>
+  <div class="tok"><i style="background:var(--work)"></i>Обработка<span>расшифровка, сохранение</span></div>
+  <div class="tok"><i style="background:var(--wait)"></i>Ждёт<span>нет сети, запись в очереди</span></div>
+  <div class="tok"><i style="background:var(--ok)"></i>Готово<span>заметка сохранена</span></div>
+  <div class="tok"><i style="background:var(--err)"></i>Ошибка<span>папка недоступна</span></div>
+  <div class="tok"><i style="background:var(--surface)"></i>Фон тёмный<span>виджет, клавиатура</span></div>
+  <div class="tok"><i style="background:var(--l-surface)"></i>Фон светлый<span>светлая тема</span></div>
+</div>
+
+<h2>2. Иконка</h2>
+<p>Нужны две: цветная для лаунчера и одноцветный знак. Знак система сама красит в плитке, строке состояния и уведомлении, поэтому он обязан читаться в один цвет.</p>
+<div class="icons">
+  <div class="ic" data-block="Иконка «Затихающая волна»"><div class="a"><svg><use href="#g"/></svg></div>Затихающая волна<br>рекомендую</div>
+  <div class="ic" data-block="Иконка «Затихающая волна», инверсия"><div class="a inv"><svg><use href="#g"/></svg></div>она же, светлая</div>
+  <div class="ic" data-block="Иконка «Микрофон»"><div class="a"><svg><use href="#g2"/></svg></div>Микрофон<br>как у всех диктовок</div>
+  <div class="ic" data-block="Одноцветный знак"><div class="m"><svg><use href="#g"/></svg></div>знак в один цвет</div>
+</div>
+
+<h2>3. Плитка в шторке («шорткат»)</h2>
+<div class="rule">
+  <div><b>Рисует система</b>Форму, размер и цвета плитки. Цвет активной плитки берётся из обоев, наша палитра сюда не попадает.</div>
+  <div><b>Задаём мы</b>Знак, название, вторую строку и состояние: выключена, активна, недоступна.</div>
+</div>
+<div class="row">
+  <div>
+    <div class="phone short" data-block="Шторка на экране блокировки">
+      <div class="sb"><span>10:15</span><span class="r">5G ▮▮▮ 82%</span></div>
+      <div class="qs">
+        <div class="tiles">
+          <div class="tile on"><svg><use href="#wifi"/></svg><div><b>Интернет</b><small>Home-5G</small></div></div>
+          <div class="tile"><svg><use href="#bt"/></svg><div><b>Bluetooth</b><small>Выкл.</small></div></div>
+          <div class="tile ours" data-block="Плитка в шторке: готова"><svg><use href="#g"/></svg><div><b>Shepit</b><small>Новая заметка</small></div></div>
+          <div class="tile"><svg><use href="#torch"/></svg><div><b>Фонарик</b><small>Выкл.</small></div></div>
+          <div class="tile"><svg><use href="#moon"/></svg><div><b>Авиарежим</b><small>Выкл.</small></div></div>
+          <div class="tile"><svg><use href="#dots"/></svg><div><b>Ещё</b><small>&nbsp;</small></div></div>
+        </div>
+      </div>
+      <div class="hint">Обведена наша плитка</div>
+    </div>
+    <div class="cap">Телефон заблокирован, шторка опущена. Одно касание по плитке начинает запись, разблокировка не нужна.</div>
+  </div>
+  <div style="flex:1; min-width:300px">
+    <h3>Состояния плитки</h3>
+    <div class="states">
+      <div data-block="Плитка: готова"><h3>Готова</h3><div class="tile"><svg><use href="#g"/></svg><div><b>Shepit</b><small>Новая заметка</small></div></div></div>
+      <div data-block="Плитка: запись"><h3>Идёт запись</h3><div class="tile on"><svg><use href="#stop"/></svg><div><b>Shepit</b><small>Запись · 0:42</small></div></div></div>
+      <div data-block="Плитка: сохраняю"><h3>Сохраняю</h3><div class="tile"><svg><use href="#dots"/></svg><div><b>Shepit</b><small>Сохраняю…</small></div></div></div>
+      <div data-block="Плитка: в очереди"><h3>Нет сети</h3><div class="tile"><svg><use href="#g"/></svg><div><b>Shepit</b><small>В очереди: 2</small></div></div></div>
+      <div data-block="Плитка: не настроена"><h3>Папка не выбрана</h3><div class="tile off-na"><svg><use href="#g"/></svg><div><b>Shepit</b><small>Выбери папку</small></div></div></div>
+      <div data-block="Плитка: маленькая"><h3>Маленькая 1×1</h3><div style="display:flex; gap:8px"><div class="tile sm"><svg><use href="#g"/></svg></div><div class="tile sm on"><svg><use href="#stop"/></svg></div></div></div>
+    </div>
+    <p class="cap" style="max-width:none">Таймер во второй строке обновляется раз в несколько секунд, а не каждую секунду: плитка не предназначена для частых обновлений. Точное время показывает уведомление.</p>
+  </div>
+</div>
+
+<h2>4. Запись с экрана блокировки, по шагам</h2>
+<div class="row">
+  <div>
+    <div class="phone wall short" data-block="Шаг 1: экран блокировки">
+      <div class="sb"><span>10:15</span><span class="r">5G ▮▮▮ 82%</span></div>
+      <div class="lock"><div class="clock">10<br>15</div><div class="date">Вс, 20 декабря</div></div>
+      <div class="hint">Свайп вниз открывает шторку</div>
+    </div>
+    <div class="cap"><b>1.</b> Телефон заблокирован.</div>
+  </div>
+  <div>
+    <div class="phone wall short" data-block="Шаг 2: запись идёт">
+      <div class="sb"><span>10:16</span><span class="r"><span class="mic-dot">● mic</span> 82%</span></div>
+      <div class="lock" style="padding-top:18px"><div class="clock" style="font-size:52px">10:16</div><div class="date">Вс, 20 декабря</div></div>
+      <div class="notif" style="margin-top:18px">
+        <div class="h"><svg><use href="#g"/></svg><em>Shepit</em> · сейчас</div>
+        <div class="t">Запись · 0:42</div>
+        <div class="d">Заметка сохранится в raw/</div>
+        <div class="a"><span>Стоп и сохранить</span><span>Отмена</span></div>
+      </div>
+      <div class="hint">Экран можно выключить, запись продолжится</div>
+    </div>
+    <div class="cap"><b>2.</b> После касания плитки шторка закрывается сама. Зелёный индикатор микрофона ставит система.</div>
+  </div>
+  <div>
+    <div class="phone wall short" data-block="Шаг 3: заметка сохранена">
+      <div class="sb"><span>10:18</span><span class="r">5G ▮▮▮ 81%</span></div>
+      <div class="lock" style="padding-top:18px"><div class="clock" style="font-size:52px">10:18</div><div class="date">Вс, 20 декабря</div></div>
+      <div class="notif" style="margin-top:18px">
+        <div class="h"><svg style="color:var(--ok)"><use href="#g"/></svg><em style="color:var(--ok)">Shepit</em> · сейчас</div>
+        <div class="t">Заметка сохранена</div>
+        <div class="d">2026-12-20-101612.md · 1:58</div>
+      </div>
+      <div class="hint">Уведомление исчезает само через минуту</div>
+    </div>
+    <div class="cap"><b>3.</b> Стоп из уведомления или повторным касанием плитки. Текст заметки на экране блокировки не показывается.</div>
+  </div>
+</div>
+
+<h2>5. Уведомление</h2>
+<div class="rule">
+  <div><b>Рисует система</b>Карточку, шрифты и расположение. Своей вёрстки здесь не будет: системный шаблон выглядит одинаково на экране блокировки и в шторке.</div>
+  <div><b>Задаём мы</b>Знак, цвет акцента, тексты, таймер и до трёх кнопок.</div>
+</div>
+<div class="nlist">
+  <div data-block="Уведомление: запись"><h3>Запись</h3><div class="notif"><div class="h"><svg style="color:var(--rec)"><use href="#g"/></svg><em style="color:var(--rec)">Shepit</em> · 0:42</div><div class="t">Идёт запись</div><div class="d">Заметка сохранится в raw/</div><div class="a" style="color:var(--rec)"><span>Стоп и сохранить</span><span>Отмена</span></div></div></div>
+  <div data-block="Уведомление: расшифровка"><h3>Расшифровка</h3><div class="notif"><div class="h"><svg style="color:var(--work)"><use href="#g"/></svg><em style="color:var(--work)">Shepit</em></div><div class="t">Расшифровываю…</div><div class="d">1 мин 58 с записи</div></div></div>
+  <div data-block="Уведомление: в очереди"><h3>Нет сети</h3><div class="notif"><div class="h"><svg style="color:var(--wait)"><use href="#g"/></svg><em style="color:var(--wait)">Shepit</em></div><div class="t">2 записи ждут сети</div><div class="d">Расшифрую, когда появится интернет</div><div class="a" style="color:var(--wait)"><span>Повторить сейчас</span></div></div></div>
+  <div data-block="Уведомление: ошибка папки"><h3>Папка недоступна</h3><div class="notif"><div class="h"><svg style="color:var(--err)"><use href="#g"/></svg><em style="color:var(--err)">Shepit</em></div><div class="t">Не удалось сохранить заметку</div><div class="d">Текст цел. Выбери папку заново.</div><div class="a" style="color:var(--err)"><span>Выбрать папку</span><span>Поделиться</span></div></div></div>
+</div>
+
+<h2>6. Виджет</h2>
+<div class="rule">
+  <div><b>Рисует система</b>Сетку рабочего стола и скругление углов.</div>
+  <div><b>Задаём мы</b>Всё остальное. Это единственная поверхность вне приложения, где палитра Shepit видна целиком.</div>
+</div>
+<div class="row">
+  <div>
+    <div class="phone wall short" data-block="Виджеты на рабочем столе">
+      <div class="sb"><span>10:15</span><span class="r">5G ▮▮▮ 82%</span></div>
+      <div class="home">
+        <div class="wgrid">
+          <div class="w s41" data-block="Виджет 4×1"><div class="btn"><svg><use href="#g"/></svg></div><div><b>Новая заметка</b><small>Последняя: 09:41</small></div><span class="q">ждут: 2</span></div>
+          <div class="w s22" data-block="Виджет 2×2"><div class="top"><div class="btn"><svg><use href="#g"/></svg></div><div><b>Shepit</b><small>09:41</small></div></div><div class="note">Позвонить в сервис насчёт фильтра…</div></div>
+          <div class="w s21" data-block="Виджет 2×1"><div class="btn"><svg><use href="#g"/></svg></div><div><b>Записать</b><small>Shepit</small></div></div>
+          <div class="w s11" data-block="Виджет 1×1"><div class="btn"><svg><use href="#g"/></svg></div></div>
+          <div><div class="ico-app"></div></div>
+          <div><div class="ico-app"></div></div><div><div class="ico-app"></div></div><div><div class="ico-app"></div></div><div><div class="ico-app"></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="cap">Четыре размера. Рекомендую основной 2×1: кнопка под большой палец и строка состояния. 2×2 показывает начало последней заметки, поэтому на экране блокировки он раскрывает текст.</div>
+  </div>
+  <div style="flex:1; min-width:320px">
+    <h3>Состояния, размер 2×1, тёмная тема</h3>
+    <div class="board" data-block="Состояния виджета, тёмная тема">
+      <div class="wrow"><div class="w"><div class="btn"><svg><use href="#g"/></svg></div><div><b>Записать</b><small>Shepit</small></div></div><span>Готов</span></div>
+      <div class="wrow"><div class="w rec"><div class="btn"><svg><use href="#stop"/></svg></div><div><b>0:42</b><small>Нажми: стоп</small></div></div><span>Запись, таймер идёт</span></div>
+      <div class="wrow"><div class="w work"><div class="btn"><svg><use href="#dots"/></svg></div><div><b>Расшифровка</b><small>1 мин 58 с</small></div></div><span>Обработка</span></div>
+      <div class="wrow"><div class="w wait"><div class="btn"><svg><use href="#g"/></svg></div><div><b>Записать</b><small>Ждут сети: 2</small></div></div><span>Нет сети, записывать можно</span></div>
+      <div class="wrow"><div class="w err"><div class="btn"><svg><use href="#warn"/></svg></div><div><b>Выбери папку</b><small>Некуда сохранять</small></div></div><span>Ошибка, ведёт в настройки</span></div>
+    </div>
+    <h3 style="margin-top:18px">Светлая тема</h3>
+    <div class="board lightbg" data-block="Состояния виджета, светлая тема">
+      <div class="wrow"><div class="w light"><div class="btn"><svg><use href="#g"/></svg></div><div><b>Записать</b><small>Shepit</small></div></div><div class="w light rec"><div class="btn"><svg><use href="#stop"/></svg></div><div><b>0:42</b><small>Нажми: стоп</small></div></div></div>
+    </div>
+  </div>
+</div>
+
+<h2>7. Редактор виджета</h2>
+<p>Открывается при добавлении виджета и долгим нажатием на него. Настроек мало намеренно: виджет делает одно дело.</p>
+<div class="row">
+  <div>
+    <div class="phone tall" data-block="Экран редактора виджета">
+      <div class="app">
+        <div class="sb"><span>10:15</span><span class="r">82%</span></div>
+        <div class="bar">Виджет Shepit</div>
+        <div class="preview" data-block="Редактор: предпросмотр"><div class="w"><div class="btn"><svg><use href="#g"/></svg></div><div><b>Записать</b><small>В очереди: 2</small></div></div></div>
+        <div class="sec">Вид</div>
+        <div class="seg" data-block="Редактор: стиль"><span class="on">Shepit</span><span>Как у системы</span></div>
+        <div class="item" data-block="Редактор: полупрозрачный фон"><div><b>Полупрозрачный фон</b><small>Обои просвечивают</small></div><div class="tog off"></div></div>
+        <div class="sec">Что показывать</div>
+        <div class="item" data-block="Редактор: показывать очередь"><div><b>Очередь</b><small>Сколько записей ждут сети</small></div><div class="tog"></div></div>
+        <div class="item" data-block="Редактор: показывать последнюю заметку"><div><b>Начало последней заметки</b><small>Только в размере 2×2</small></div><div class="tog off"></div></div>
+        <div class="sec">Запись</div>
+        <div class="item" data-block="Редактор: промпт"><div><b>Обработка текста</b><small>Без обработки</small></div><span class="pill">Изменить</span></div>
+        <div class="item" style="justify-content:flex-end"><span class="pill fill" data-block="Редактор: кнопка готово">Готово</span></div>
+      </div>
+    </div>
+  </div>
+  <div style="flex:1; min-width:280px">
+    <h3>Что настраивается</h3>
+    <p><b>Стиль.</b> Палитра Shepit или цвета системы.</p>
+    <p><b>Полупрозрачный фон.</b> Для тех, кто не хочет плотную плашку на обоях.</p>
+    <p><b>Очередь и последняя заметка.</b> Последняя заметка выключена по умолчанию: виджет виден на экране блокировки.</p>
+    <p><b>Обработка текста.</b> Промпт, через который проходит заметка перед сохранением. По умолчанию текст сохраняется как расшифрован.</p>
+    <p style="margin-top:14px">Папка здесь не выбирается: она одна на всё приложение и живёт в настройках.</p>
+  </div>
+</div>
+
+<h2>8. Настройки «Голосовые заметки»</h2>
+<div class="row">
+  <div>
+    <div class="phone tall" data-block="Экран настроек заметок">
+      <div class="app">
+        <div class="sb"><span>10:15</span><span class="r">82%</span></div>
+        <div class="bar">Голосовые заметки</div>
+        <div class="sec">Куда сохранять</div>
+        <div class="item" data-block="Настройки: папка"><div><b>Папка</b><small>Obsidian / raw · <span class="okdot">доступна для записи</span></small></div><span class="pill">Сменить</span></div>
+        <div class="item" data-block="Настройки: проверить запись"><div><b>Проверить запись</b><small>Создаст и удалит пробный файл</small></div></div>
+        <div class="sec">Запись</div>
+        <div class="item" data-block="Настройки: фоновая запись"><div><b>Запись в фоне</b><small>Не останавливать при скрытой клавиатуре и выключенном экране</small></div><div class="tog"></div></div>
+        <div class="item" data-block="Настройки: батарея"><div><b>Батарея</b><small><span class="okdot">Без ограничений</span></small></div></div>
+        <div class="sec">Быстрый запуск</div>
+        <div class="item" data-block="Настройки: добавить плитку"><div><b>Плитка в шторке</b><small>Запуск с экрана блокировки</small></div><span class="pill fill">Добавить</span></div>
+        <div class="item" data-block="Настройки: добавить виджет"><div><b>Виджет</b><small>На рабочий стол</small></div><span class="pill">Добавить</span></div>
+        <div class="sec">Очередь</div>
+        <div class="item" data-block="Настройки: очередь"><div><b>2 записи ждут сети</b><small>Последняя ошибка: нет соединения, 10:02</small></div><span class="pill">Повторить</span></div>
+      </div>
+    </div>
+  </div>
+  <div style="flex:1; min-width:280px">
+    <h3>Откуда что берётся</h3>
+    <p>Экран целиком наш, на Material 3 в палитре Shepit.</p>
+    <p><b>«Добавить» у плитки и виджета</b> открывает системный диалог добавления, без похода в редактор шторки.</p>
+    <p><b>Батарея</b> показывает, снято ли ограничение фоновой работы, и ведёт в системный экран.</p>
+    <p><b>Очередь</b> видна только когда в ней что-то есть.</p>
+  </div>
+</div>
+
+<h2>9. Клавиатура во время фоновой записи</h2>
+<div class="row">
+  <div>
+    <div class="phone" data-block="Клавиатура: запись идёт">
+      <div class="sb"><span>10:16</span><span class="r"><span class="mic-dot">● mic</span> 82%</span></div>
+      <div class="field">Сообщение…</div>
+      <div class="kb">
+        <div class="chips" data-block="Клавиатура: ряд промптов"><span>Исправить</span><span>Короче</span><span>На английский</span><span>Формально</span></div>
+        <div class="recbtn" data-block="Клавиатура: кнопка записи"><span>0:42</span><small>Нажми, чтобы закончить</small></div>
+        <div class="bg-note" data-block="Клавиатура: подсказка о фоне">Клавиатуру можно скрыть, запись продолжится</div>
+        <div class="edits"><span>Всё</span><span>↶</span><span>Копир.</span><span>Буфер</span><span>☺</span><span>#</span><span>⌫</span></div>
+        <div class="bottom"><span>🌐</span><span>пробел</span><span class="go">↵</span></div>
+      </div>
+    </div>
+    <div class="cap">Классическая раскладка апстрима в палитре Shepit. Меняется одно: строка-подсказка под кнопкой записи. Если клавиатуру открыть заново, кнопка сразу показывает идущий таймер.</div>
+  </div>
+</div>
+
+</div>
+
+<script>
+  // Palette switcher: the buttons in the bar and the palette cards do the same thing.
+  function setPalette(p) {
+    document.body.dataset.palette = p;
+    document.querySelectorAll('.switch button').forEach(b => b.setAttribute('aria-pressed', b.dataset.p === p));
+    document.querySelectorAll('.pal').forEach(c => c.classList.toggle('on', c.dataset.p === p));
+  }
+  document.querySelectorAll('[data-p]').forEach(el => el.addEventListener('click', () => setPalette(el.dataset.p)));
+</script>
+</body>
+</html>
