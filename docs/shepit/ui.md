@@ -4,7 +4,7 @@ How Shepit looks on each surface, and how a UI change gets agreed. Beads task: `
 
 ## Status
 
-No approved design yet. The second mockup (`mockups/ui/index.html`, styles in `mockups/ui/assets/ui.css`) is published and waits for the owner's review. Treat nothing in it as a decision until the owner says "ok".
+The second mockup (`mockups/ui/index.html`, styles in `mockups/ui/assets/ui.css`) is published. The owner approved its colour direction on 2026-12-20; the rest of it waits for his review. Treat only what is listed under "Decided" as a decision.
 
 The first mockup was rejected by the owner on 2026-12-20: the layout and the icons were not acceptable. It read as a specification sheet: small phones, a generic settings list, hand-drawn glyphs, and a redrawn keyboard.
 
@@ -12,6 +12,7 @@ Decided by the owner on 2026-12-20:
 
 - The keyboard layout is not touched at all. Shepit designs the surfaces around the keyboard, never the keys, rows or their arrangement. The mockup does not draw the keyboard.
 - The bar is a modern mobile app, at the level of the best voice-dictation products.
+- The colour direction of the second mockup: paper, ink and the ember accent. The iris and azure accents are dropped.
 
 ## References
 
@@ -25,10 +26,10 @@ Studied from their Google Play listings on 2026-12-20. The owner named Wispr Flo
 
 ## Proposal in the second mockup
 
-Everything below is proposed, not decided.
+Everything below is proposed, not decided, except the direction and the palette.
 
-- **Direction.** Paper, ink and one accent. The accent means one thing: a recording is running. Green and amber appear only as small marks for "saved" and "needs action".
-- **Palette.** Light: paper `#F6F3EC`, card `#FFFFFF`, tone `#ECE8DE`, ink `#17160F`. Dark: paper `#0F0F0D`, card `#1B1B18`, tone `#282823`, ink `#F4F1E8`. Accent candidates: ember `#FF5A2B` (recommended), iris `#6B4EFF`, azure `#1F6BFF`. The full token list is at the top of `ui.css`.
+- **Direction (decided).** Paper, ink and one accent. The accent means one thing: a recording is running. Green and amber appear only as small marks for "saved" and "needs action".
+- **Palette (decided).** Light: paper `#F6F3EC`, card `#FFFFFF`, tone `#ECE8DE`, ink `#17160F`, ember `#FF5A2B`. Dark: paper `#0F0F0D`, card `#1B1B18`, tone `#282823`, ink `#F4F1E8`, ember `#FF6A3D`. The full token list is at the top of `ui.css`.
 - **Type.** Onest for the interface, Source Serif 4 for note text and for the italic word in headlines. Both are OFL and cover Cyrillic. The serif marks the user's own words.
 - **Mark.** Three bars over a line: the letter Ш of "шепіт", voice levels, and a line of text. The bars take uneven heights while recording. Alternatives shown: a fading wave and a rounded Ш.
 - **Icons.** Lucide (ISC) in the app and the widget, inlined as an SVG sprite. System surfaces in the mockup use Material Symbols, as the phone does.
@@ -41,16 +42,15 @@ Everything below is proposed, not decided.
 
 ## Waiting for the owner
 
-1. The direction: paper, ink and one accent.
-2. The accent: ember, iris or azure.
-3. The fonts: Onest with Source Serif 4, or one sans everywhere.
-4. The mark, and whether the icon background is ink or the accent.
-5. Recent notes on the home screen. They need the app to keep the text of the last notes; the specification does not have that yet.
-6. Whether the first run is built now or stays as upstream's setup.
-7. Which widget sizes ship (2×1 and 2×2 recommended), and whether the widget comes before the tile.
-8. Whether the widget editor needs more than "look" and "what to show".
-9. Whether a "saved" notification is shown for a few seconds or the note is saved silently.
-10. Whether Aqua Voice is the third reference the owner meant.
+1. The name. The owner noted on 2026-12-20 that "Shepit", read as English, sounds like the Russian "шипит" (hisses). The mockup shows three spellings: Shepit, Shepot, and Шепіт in Cyrillic for the interface. Nothing is renamed until he picks.
+2. The fonts: Onest with Source Serif 4, or one sans everywhere.
+3. The mark, and whether the icon background is ink or the accent.
+4. Recent notes on the home screen. They need the app to keep the text of the last notes; the specification does not have that yet.
+5. Whether the first run is built now or stays as upstream's setup.
+6. Which widget sizes ship (2×1 and 2×2 recommended), and whether the widget comes before the tile.
+7. Whether the widget editor needs more than "look" and "what to show".
+8. Whether a "saved" notification is shown for a few seconds or the note is saved silently.
+9. Whether Aqua Voice is the third reference the owner meant.
 
 ## Process
 

@@ -20,12 +20,8 @@
   --paper: #0F0F0D; --surface: #1B1B18; --tone: #282823; --ink: #F4F1E8; --ink2: #ABA79A; --ink3: #716E64;
   --line: rgba(244, 241, 232, .10); --on-ink: #17160F; --ok: #62D49D; --ok-soft: #15301F; --warn: #F2B84B; --warn-soft: #33270D;
 }
-:root, [data-accent="ember"] { --accent: #FF5A2B; --on-accent: #FFFFFF; --accent-soft: #FFE3D8; --accent-ink: #C23A10; }
-[data-accent="iris"] { --accent: #6B4EFF; --on-accent: #FFFFFF; --accent-soft: #E8E2FF; --accent-ink: #4A31D1; }
-[data-accent="azure"] { --accent: #1F6BFF; --on-accent: #FFFFFF; --accent-soft: #DCE8FF; --accent-ink: #1450CC; }
-[data-theme="dark"][data-accent="ember"], [data-theme="dark"]:not([data-accent]) { --accent: #FF6A3D; --accent-soft: #3A1D12; --accent-ink: #FF9A78; }
-[data-theme="dark"][data-accent="iris"] { --accent: #8B76FF; --accent-soft: #241C4D; --accent-ink: #B3A5FF; }
-[data-theme="dark"][data-accent="azure"] { --accent: #4D8BFF; --accent-soft: #12244A; --accent-ink: #8FB6FF; }
+:root { --accent: #FF5A2B; --on-accent: #FFFFFF; --accent-soft: #FFE3D8; --accent-ink: #C23A10; }
+[data-theme="dark"] { --accent: #FF6A3D; --accent-soft: #3A1D12; --accent-ink: #FF9A78; }
 
 /* ---------- page chrome ---------- */
 * { box-sizing: border-box; }
@@ -51,7 +47,6 @@ em { font-family: var(--f-serif); font-style: italic; font-weight: 400; letter-s
 .seg { display: flex; padding: 3px; border-radius: 99px; background: rgba(22, 21, 15, .07); }
 .seg button { height: 32px; min-width: 36px; padding: 0 10px; border-radius: 99px; display: grid; place-items: center; font-size: 13px; font-weight: 500; color: var(--pg-ink2); }
 .seg button[aria-pressed="true"] { background: #fff; color: var(--pg-ink); box-shadow: 0 1px 2px rgba(22, 21, 15, .12); }
-.seg .dot { width: 14px; height: 14px; border-radius: 50%; display: block; }
 
 .wrap { max-width: 1360px; margin: 0 auto; padding: 0 24px; }
 .top { padding: 72px 0 40px; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 56px; align-items: end; }
@@ -98,6 +93,10 @@ section.s { padding: 88px 0 24px; border-top: 1px solid var(--pg-line); margin-t
 .dec h3 { font-size: 19px; letter-spacing: -.02em; font-weight: 600; }
 .dec p { margin-top: 6px; font-size: 15px; line-height: 1.45; color: var(--pg-ink2); text-wrap: pretty; }
 .dec p b { color: var(--pg-ink); font-weight: 600; }
+.names { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 4px; }
+.names span { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-radius: 16px; background: #fff; font-size: 20px; font-weight: 600; letter-spacing: -.02em; color: var(--pg-ink); }
+.names small { font-size: 12.5px; font-weight: 400; letter-spacing: 0; color: var(--pg-ink3); margin-left: 4px; }
+.names .mk { width: 22px; height: 22px; }
 footer { padding: 72px 0 96px; color: var(--pg-ink3); font-size: 14px; }
 
 /* ---------- phone ---------- */
@@ -325,6 +324,7 @@ footer { padding: 72px 0 96px; color: var(--pg-ink3); font-size: 14px; }
 .mx .mxh { font: 500 12px/1 var(--f-mono); letter-spacing: .04em; opacity: .7; }
 .mx .mxh b { display: block; font: 600 15px/1.2 var(--f-ui); letter-spacing: -.01em; opacity: 1; margin-bottom: 5px; color: #fff; }
 .mx .st { font-size: 16px; font-weight: 600; letter-spacing: -.015em; }
+.mxr { display: contents; }
 .mx .st span { display: block; font-size: 12.5px; font-weight: 400; opacity: .72; margin-top: 3px; line-height: 1.35; }
 
 /* launcher */
@@ -439,12 +439,23 @@ footer { padding: 72px 0 96px; color: var(--pg-ink3); font-size: 14px; }
   section.s { padding-top: 56px; margin-top: 48px; }
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+@media (max-width: 1100px) {
+  .wall:has(.mx) { width: auto; padding: 8px 24px 16px; }
+  .mx { display: block; }
+  .mxhead { display: none; }
+  .mxr { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; padding: 24px 0; }
+  .mxr + .mxr { border-top: 1px solid rgba(255, 255, 255, .14); }
+  .mxr:nth-child(2) { border-top: 0; }
+  .mxr .st { flex: 0 0 100%; }
+}
 @media (max-width: 560px) {
   .bar-in { padding: 8px 16px; gap: 10px; }
   .brand span { display: none; }
   .wrap { padding: 0 16px; }
   .scroll-x { margin: 0 -16px; padding: 0 16px 8px; }
-  .shots { gap: 40px; }
+  .shots { gap: 40px; justify-content: center; }
+  .mxr .wg { zoom: .86; }
+  .wall:has(.mx) { padding: 4px 16px 12px; }
   .swatches { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pan { padding: 20px; }
   .ty-a { font-size: 44px; }
