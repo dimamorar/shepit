@@ -14,7 +14,7 @@ Tasks: Beads, prefix `shepit-`; the owner reads them on `https://work.morar.dev/
 
 ## Commands
 
-JDK 17 and an Android SDK; versions in `gradle/tools.versions.toml`.
+JDK 21 and an Android SDK; NDK and CMake versions in `gradle/tools.versions.toml`.
 
 - Once per clone: `tools/fetch-sherpa-onnx.sh` and `tools/bergamot/build-android.sh`. The build stops without their output.
 - Build: `./gradlew :app:assembleDebug`.

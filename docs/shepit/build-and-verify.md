@@ -20,7 +20,7 @@ The two native libraries are cached in CI. The cache key covers `tools/fetch-she
 
 ## Local build
 
-Toolchain: JDK 17, and an Android SDK with the NDK and CMake versions named in `gradle/tools.versions.toml`. Point `ANDROID_HOME` at the SDK or set `sdk.dir` in `local.properties`.
+Toolchain: JDK 21, and an Android SDK with the NDK and CMake versions named in `gradle/tools.versions.toml`. That file says JDK 17 and the build works on it, but `SelectionMetricsTest` fails there: `java.text.BreakIterator` keeps a joined emoji together only from JDK 20 on. Point `ANDROID_HOME` at the SDK or set `sdk.dir` in `local.properties`.
 
 Once per clone, and again when the scripts change:
 

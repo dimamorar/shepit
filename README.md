@@ -34,7 +34,7 @@ Upstream's [README](https://github.com/DevEmperor/DictateKeyboard#readme) docume
 
 ## Build
 
-You need JDK 17 and an Android SDK. Two native libraries are fetched or built once per clone:
+You need JDK 21 and an Android SDK. Two native libraries are fetched or built once per clone:
 
 ```sh
 tools/fetch-sherpa-onnx.sh

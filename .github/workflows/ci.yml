@@ -22,10 +22,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # JDK 21, not the 17 in gradle/tools.versions.toml: the unit tests count grapheme clusters with
+      # java.text.BreakIterator, which only keeps a joined emoji together from JDK 20 on.
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21
 
       - uses: gradle/actions/setup-gradle@v4
 
