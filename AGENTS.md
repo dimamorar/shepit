@@ -33,6 +33,7 @@ JDK 17 and an Android SDK; versions in `gradle/tools.versions.toml`.
 
 - Language: English for everything in the repository and on GitHub: code, comments, docs, commits, PRs. Russian for Beads tasks (owner, 2026-12-20).
 - One Beads task, one branch, one PR. Commit subjects are an English sentence in the imperative, as upstream writes them.
+- Pull requests go to `dimamorar/shepit`. In a fork, `gh` and PR tools default to the parent repository: pass `--repo dimamorar/shepit` and read the URL of the PR that was opened.
 - New code goes in its own package, `dev.patrickgold.florisboard.dictate.capture` for voice notes. An edit to an upstream file is the smallest hook that calls into it.
 - Leave upstream's out-of-scope parts as they are: `cloud/`, `wear/`, Play Billing, `PRIVACY_POLICY.md`. The full list is in `docs/shepit/upstream.md`.
 - Keep the code package `dev.patrickgold.florisboard`, and keep `LICENSE` and `NOTICE` intact.
