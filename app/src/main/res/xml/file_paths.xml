@@ -19,4 +19,9 @@
     <cache-path
         name="sticker_converted"
         path="sticker-converted/"/>
+    <!-- Shepit: queued voice-note recordings, shared from the queue screen when the notes folder cannot be
+         reached (dictate/capture/ui/notes). -->
+    <files-path
+        name="shepit_voice_queue"
+        path="voice_queue/"/>
 </paths>
