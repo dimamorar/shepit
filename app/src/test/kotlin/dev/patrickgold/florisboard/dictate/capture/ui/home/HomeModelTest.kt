@@ -90,7 +90,7 @@ class HomeModelTest {
     // --- The six states ------------------------------------------------------------------------------------
 
     @Test
-    fun `ready: the headline says so and the button starts a note`() {
+    fun `ready, the headline says so and the button starts a note`() {
         val m = model()
         assertEquals(ShepitState.READY, m.state)
         assertEquals(HomeHeadline.READY, m.headline)
@@ -102,7 +102,7 @@ class HomeModelTest {
     }
 
     @Test
-    fun `recording: the timer runs and the button saves, with cancel next to it`() {
+    fun `recording, the timer runs and the button saves, with cancel next to it`() {
         val rec = CaptureState.Recording(CaptureMode.NOTE, startedAtMs = elapsed - 42_000L, accumulatedMs = 0L, paused = false, startedAtWallMillis = 0L)
         val m = model(capture = rec, nowElapsedMs = elapsed + 1_500L)
         assertEquals(ShepitState.RECORDING, m.state)
@@ -139,7 +139,7 @@ class HomeModelTest {
     }
 
     @Test
-    fun `transcribing: the new note is first in the list, and the next one can be recorded`() {
+    fun `transcribing, the new note is first in the list, and the next one can be recorded`() {
         val queue = listOf(item(1, VoiceNoteState.TRANSCRIBING, at = now.minusMinutes(1)))
         val recent = listOf(note(7, queueItemId = 0, at = now.minusMinutes(10), text = "Call Oleg"))
         val m = model(queue = queue, recent = recent)
@@ -153,7 +153,7 @@ class HomeModelTest {
     }
 
     @Test
-    fun `saved: reads as ready, and the snack names the file`() {
+    fun `saved, reads as ready, and the snack names the file`() {
         val m = model(saved = SavedNote("2026-12-20-144200.md", atMs = elapsed - 1_000L))
         assertEquals(ShepitState.SAVED, m.state)
         assertEquals(HomeHeadline.READY, m.headline)
@@ -167,7 +167,7 @@ class HomeModelTest {
     }
 
     @Test
-    fun `waiting for the network: a neutral card with the count, and the rows say why`() {
+    fun `waiting for the network, a neutral card with the count, and the rows say why`() {
         val queue = listOf(
             item(1, VoiceNoteState.PENDING_TRANSCRIPTION),
             item(2, VoiceNoteState.PENDING_TRANSCRIPTION, error = "timeout"),
@@ -183,7 +183,7 @@ class HomeModelTest {
     }
 
     @Test
-    fun `folder unavailable: an amber card with the count, and the waiting transcript shows`() {
+    fun `folder unavailable, an amber card with the count, and the waiting transcript shows`() {
         val queue = listOf(item(1, VoiceNoteState.PENDING_WRITE, transcript = "Pick up the parcel"))
         val m = model(queue = queue, folder = false)
         assertEquals(ShepitState.FOLDER_UNAVAILABLE, m.state)
@@ -222,7 +222,7 @@ class HomeModelTest {
     }
 
     @Test
-    fun `the cards follow the state: no card while recording, even with a queue waiting`() {
+    fun `the cards follow the state, no card while recording, even with a queue waiting`() {
         val rec = CaptureState.Recording(CaptureMode.NOTE, startedAtMs = elapsed, accumulatedMs = 0L, paused = false, startedAtWallMillis = 0L)
         val m = model(capture = rec, queue = listOf(item(1, VoiceNoteState.PENDING_TRANSCRIPTION)), network = false)
         assertEquals(ShepitState.RECORDING, m.state)
@@ -256,7 +256,7 @@ class HomeModelTest {
     // --- Today's notes -------------------------------------------------------------------------------------
 
     @Test
-    fun `today's notes: written ones and queued ones, newest first, nothing from yesterday`() {
+    fun `today's notes, written ones and queued ones, newest first, nothing from yesterday`() {
         val queue = listOf(
             item(1, VoiceNoteState.PENDING_TRANSCRIPTION, at = now.minusMinutes(3), error = "HTTP 500"),
             item(2, VoiceNoteState.FAILED, at = now.minusMinutes(30)),
