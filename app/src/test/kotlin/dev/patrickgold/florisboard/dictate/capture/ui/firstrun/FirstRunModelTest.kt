@@ -64,7 +64,7 @@ class FirstRunModelTest {
             assertTrue(stepOf(progress, facts).done, "${view.step} answered shows as done")
             progress = FirstRun.next(progress, facts)
         }
-        assertEquals(FirstRunStep.entries, seen)
+        assertEquals(FirstRunStep.entries.toList(), seen.toList())
         assertEquals(FirstRunView.Finished, FirstRun.screen(progress, facts))
         assertTrue(progress.skipped.isEmpty())
     }
@@ -81,7 +81,7 @@ class FirstRunModelTest {
                 if (step != skippedStep) facts = facts.complete(step)
                 progress = FirstRun.next(progress, facts)
             }
-            assertEquals(FirstRunStep.entries, seen, "skipping $skippedStep")
+            assertEquals(FirstRunStep.entries.toList(), seen.toList(), "skipping $skippedStep")
             assertEquals(setOf(skippedStep), progress.skipped, "skipping $skippedStep")
             FirstRunStep.entries.filter { it != skippedStep }.forEach { assertTrue(facts.isDone(it)) }
         }
