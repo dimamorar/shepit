@@ -45,8 +45,8 @@ sealed interface TranscriptionOutcome {
 }
 
 /**
- * Runs [inTransaction]'s block as one database transaction: every write in it is saved, or none is. The device
- * implementation is Room's `withTransaction`; tests roll their in-memory tables back.
+ * Runs the block given to [inTransaction] as one database transaction: every write in it is saved, or
+ * none is. The device implementation is Room's `withTransaction`; tests roll their in-memory tables back.
  */
 fun interface Transactor {
     suspend fun inTransaction(block: suspend () -> Unit)

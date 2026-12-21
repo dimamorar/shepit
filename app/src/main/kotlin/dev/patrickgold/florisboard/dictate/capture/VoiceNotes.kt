@@ -57,7 +57,6 @@ import java.util.concurrent.atomic.AtomicInteger
  * - The settings screens read [observeQueue], call [retryNow] and [testWrite], and set the folder through
  *   [chooseFolder] and [resetFolder].
  * - The home screen and the widget read [observeRecentNotes].
- *
  * - `FlorisApplication.init()` calls [onAppStart].
  *
  * Processing runs in [VoiceNoteWorker] and nowhere else, one run at a time.
