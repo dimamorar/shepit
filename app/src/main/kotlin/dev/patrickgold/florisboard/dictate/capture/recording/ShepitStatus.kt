@@ -33,6 +33,11 @@ data class ShepitStatus(
      */
     val chronometerBaseMs: Long? = null,
     val paused: Boolean = false,
+    /**
+     * The recording was asked for and the microphone is not open yet ([CaptureState.Starting]). [state] is
+     * already [ShepitState.RECORDING], but nothing is captured: a stop now has nothing to save.
+     */
+    val starting: Boolean = false,
     /** Recordings being transcribed or written now, or about to be. */
     val transcribingCount: Int = 0,
     /** Recordings waiting for a network connection to be transcribed. */
@@ -107,7 +112,7 @@ object ShepitStatusMapper {
                     chronometerBaseMs = if (capture.paused) null else capture.chronometerBaseMs,
                     paused = capture.paused,
                 )
-                is CaptureState.Starting -> base.copy(state = ShepitState.RECORDING, mode = capture.mode)
+                is CaptureState.Starting -> base.copy(state = ShepitState.RECORDING, mode = capture.mode, starting = true)
                 CaptureState.Idle -> base // not reached: Idle is never active
             }
         }

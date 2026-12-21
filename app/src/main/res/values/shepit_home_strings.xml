@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shepit: the home screen (dictate/capture/ui/home). Placeholders in braces are filled by stringRes(); keep
+     them in every translation. A "_italic" string is the word of its headline set in italics; it must appear
+     in the headline exactly as written there (HomeModelTest checks it). -->
+<resources>
+    <string name="shepit_home_settings">Settings</string>
+
+    <!-- Headlines, one for each state -->
+    <string name="shepit_home_ready_title">Ready to listen</string>
+    <string name="shepit_home_ready_title_italic">listen</string>
+    <string name="shepit_home_transcribing_eyebrow">Transcribing</string>
+    <string name="shepit_home_transcribing_title">Turning it into text</string>
+    <string name="shepit_home_transcribing_title_italic">text</string>
+    <string name="shepit_home_network_eyebrow">No network</string>
+    <string name="shepit_home_network_title">Recordings will wait</string>
+    <string name="shepit_home_network_title_italic">wait</string>
+    <string name="shepit_home_folder_eyebrow">Folder unavailable</string>
+    <string name="shepit_home_folder_title">Nowhere to put it</string>
+    <string name="shepit_home_folder_title_italic">put</string>
+
+    <!-- The line under the headline -->
+    <string name="shepit_home_sub_ready">Say it out loud. The note will appear in the {folder} folder.</string>
+    <string name="shepit_home_sub_ready_unnamed">Say it out loud. The note will appear in your notes folder.</string>
+    <string name="shepit_home_sub_needs_microphone">Shepit needs the microphone to record.</string>
+    <string name="shepit_home_sub_needs_folder">First choose the folder notes go to.</string>
+    <string name="shepit_home_sub_transcribing">Usually a couple of seconds. You can record the next note right away.</string>
+    <string name="shepit_home_sub_network">You can record. Shepit transcribes it once there is a connection.</string>
+    <string name="shepit_home_sub_folder">Access to the {folder} folder is gone. You can record, the text will not be lost.</string>
+    <string name="shepit_home_sub_folder_unnamed">Access to the notes folder is gone. You can record, the text will not be lost.</string>
+    <string name="shepit_home_sub_folder_not_chosen">No folder is chosen. You can record, the text will not be lost.</string>
+
+    <!-- Recording -->
+    <string name="shepit_home_recording_eyebrow">Recording</string>
+    <string name="shepit_home_paused_eyebrow">Paused</string>
+    <string name="shepit_home_starting_eyebrow">Opening the microphone…</string>
+    <string name="shepit_home_hint_note_subtitle">The note goes here</string>
+    <string name="shepit_home_hint_field_title">Into the text field</string>
+    <string name="shepit_home_hint_field_subtitle">Or a note, if no field is open when it stops</string>
+    <string name="shepit_home_hint_screen_title">You can turn the screen off</string>
+    <string name="shepit_home_hint_screen_subtitle">Recording goes on in the background. Stop it from the shade or the notification</string>
+
+    <!-- The main button -->
+    <string name="shepit_home_new_note">New note</string>
+    <string name="shepit_home_save">Save</string>
+    <string name="shepit_home_cancel">Cancel the recording</string>
+    <string name="shepit_home_allow_microphone">Allow microphone</string>
+    <string name="shepit_home_choose_folder">Choose folder</string>
+    <string name="shepit_home_microphone_denied">Allow the microphone for Shepit under Permissions</string>
+
+    <!-- Today's notes -->
+    <string name="shepit_home_today">Today</string>
+    <plurals name="shepit_home_today_count">
+        <item quantity="one">Today · {count} note</item>
+        <item quantity="other">Today · {count} notes</item>
+    </plurals>
+    <string name="shepit_home_today_empty">No notes yet today</string>
+    <string name="shepit_home_note_saved">Saved</string>
+    <string name="shepit_home_note_transcribing">Transcribing</string>
+    <string name="shepit_home_note_saving">Saving</string>
+    <string name="shepit_home_note_waiting_network">Waiting for network</string>
+    <string name="shepit_home_note_will_retry">Will try again</string>
+    <string name="shepit_home_note_waiting_folder">Waiting for folder</string>
+    <string name="shepit_home_note_not_transcribed">Not transcribed</string>
+    <string name="shepit_home_note_audio_kept">Audio saved. The text appears after transcription.</string>
+    <string name="shepit_home_note_see_queue">The queue says what went wrong.</string>
+
+    <!-- Waiting for the network -->
+    <plurals name="shepit_home_network_count">
+        <item quantity="one">{count} recording in the queue</item>
+        <item quantity="other">{count} recordings in the queue</item>
+    </plurals>
+    <string name="shepit_home_network_body">The audio is kept on the phone and sent once there is a connection.</string>
+    <string name="shepit_home_retry">Retry</string>
+    <string name="shepit_home_queue">Queue</string>
+
+    <!-- Folder unavailable -->
+    <plurals name="shepit_home_folder_count">
+        <item quantity="one">{count} note waiting for the folder</item>
+        <item quantity="other">{count} notes waiting for the folder</item>
+    </plurals>
+    <plurals name="shepit_home_folder_body">
+        <item quantity="one">It is transcribed already. Choose the folder again and the file is written without transcribing it again.</item>
+        <item quantity="other">They are transcribed already. Choose the folder again and the files are written without transcribing them again.</item>
+    </plurals>
+    <string name="shepit_home_share">Share</string>
+
+    <!-- Saved -->
+    <string name="shepit_home_saved_title">Note saved</string>
+
+    <!-- Entry rows -->
+    <string name="shepit_home_entry_notes">Voice notes</string>
+    <string name="shepit_home_entry_notes_queue_empty">{folder} · queue is empty</string>
+    <string name="shepit_home_entry_notes_queue">{folder} · {count} in the queue</string>
+    <string name="shepit_home_entry_notes_no_folder">No folder chosen</string>
+    <string name="shepit_home_entry_keyboard">Keyboard</string>
+    <string name="shepit_home_keyboard_on">On</string>
+    <string name="shepit_home_keyboard_not_selected">On, but not the current keyboard</string>
+    <string name="shepit_home_keyboard_off">Off. Turn it on in the system settings</string>
+    <string name="shepit_home_entry_provider">Provider</string>
+    <string name="shepit_home_provider_with_model">{provider} · {model}</string>
+</resources>

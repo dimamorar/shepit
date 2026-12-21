@@ -34,6 +34,7 @@ import dev.patrickgold.florisboard.dictate.capture.VoiceNotes
 import dev.patrickgold.florisboard.dictate.capture.ui.theme.ShepitIcons
 import dev.patrickgold.florisboard.dictate.capture.ui.theme.ShepitTheme
 import dev.patrickgold.florisboard.dictate.capture.ui.theme.headlineWithItalic
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.florisboard.lib.compose.pluralsRes
 import org.florisboard.lib.compose.stringRes
@@ -87,7 +88,7 @@ fun VoiceNotesQueueScreen() {
                 if (model.canRetry) {
                     NotesButton(
                         text = stringRes(R.string.shepit_notes_retry_now),
-                        onClick = { scope.launch { VoiceNotes.retryNow(context) } },
+                        onClick = { scope.launch(Dispatchers.IO) { VoiceNotes.retryNow(context) } },
                         ink = true,
                         icon = ShepitIcons.RefreshCw,
                     )

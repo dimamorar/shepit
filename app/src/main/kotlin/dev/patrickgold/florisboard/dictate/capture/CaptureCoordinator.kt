@@ -307,14 +307,30 @@ object CaptureCoordinator {
     }
 
     /**
+     * Called by the service when a start request reaches it, before it enters the foreground; see
+     * [CaptureRules.onServiceStart]. A start that expired on the way is ended here, with a short notice; a
+     * start that was cancelled is already over and stays so, silently.
+     */
+    internal fun onServiceStart(context: Context): CaptureRules.ServiceStart {
+        val decision = CaptureRules.onServiceStart(_state.value, now())
+        if (decision == CaptureRules.ServiceStart.EXPIRED) {
+            end(context.applicationContext)
+            toast(context, R.string.shepit_capture_notice_cannot_start)
+        }
+        return decision
+    }
+
+    /**
      * Called by the service once it is in the foreground: starts upstream's recording as a keyboard
-     * dictation. Returns false when upstream refused it (another dictation, no provider key); the session
-     * is then over.
+     * dictation. Returns false when no start is pending any more (it was cancelled or ended while the service
+     * was on its way: nothing is recorded), or when upstream refused it (another dictation, no provider key);
+     * the session is then over.
      */
     internal fun beginRecording(context: Context): Boolean {
         val appContext = context.applicationContext
-        val starting = _state.value as? CaptureState.Starting
-            ?: CaptureState.Starting(CaptureMode.FIELD, now()).also { _state.value = it }
+        val starting = (_state.value as? CaptureState.Starting)
+            ?.takeIf { CaptureRules.onServiceStart(it, now()) == CaptureRules.ServiceStart.BEGIN }
+            ?: return false
         if (!DictateController.canStartRecording()) {
             end(appContext)
             toast(appContext, R.string.shepit_capture_notice_busy)

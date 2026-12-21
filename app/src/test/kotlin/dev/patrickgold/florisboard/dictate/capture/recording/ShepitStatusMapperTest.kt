@@ -15,7 +15,9 @@ import dev.patrickgold.florisboard.dictate.capture.notes.VoiceNoteState
 import dev.patrickgold.florisboard.dictate.capture.ui.theme.ShepitState
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** The six states of docs/shepit/ui.md, from the capture service's state and the queue's. */
 class ShepitStatusMapperTest {
@@ -75,6 +77,8 @@ class ShepitStatusMapperTest {
     fun `a starting recording already reads as recording, and an expired start does not`() {
         assertEquals(ShepitState.RECORDING, map(capture = CaptureState.Starting(CaptureMode.FIELD, now - 100L)).state)
         assertNull(map(capture = CaptureState.Starting(CaptureMode.FIELD, now - 100L)).chronometerBaseMs)
+        assertTrue(map(capture = CaptureState.Starting(CaptureMode.FIELD, now - 100L)).starting)
+        assertFalse(map(capture = CaptureState.Starting(CaptureMode.FIELD, now - CaptureRules.START_TIMEOUT_MS)).starting)
         assertEquals(
             ShepitState.READY,
             map(capture = CaptureState.Starting(CaptureMode.FIELD, now - CaptureRules.START_TIMEOUT_MS)).state,

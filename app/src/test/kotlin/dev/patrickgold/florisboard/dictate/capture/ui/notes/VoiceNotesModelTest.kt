@@ -407,6 +407,18 @@ class VoiceNotesModelTest {
         assertEquals(NotesMoment.Day.TODAY, NotesMoment.of(made, seen).day)
     }
 
+    @Test
+    fun `today is read again just past midnight, and at least every quarter of an hour`() {
+        val lateEvening = ZonedDateTime.of(2026, 12, 21, 23, 59, 0, 0, zone)
+        assertEquals(61_000L, NotesMoment.nextDayCheckMs(lateEvening))
+        // Far from midnight the wait is capped, so a changed clock or zone shows within the cap.
+        val afternoon = ZonedDateTime.of(2026, 12, 21, 14, 0, 0, 0, zone)
+        assertEquals(NotesMoment.MAX_DAY_CHECK_MS, NotesMoment.nextDayCheckMs(afternoon))
+        // Midnight in the zone the clock is read in, not in another one.
+        val moscow = ZonedDateTime.of(2026, 12, 21, 23, 59, 30, 0, ZoneId.of("Europe/Moscow"))
+        assertEquals(31_000L, NotesMoment.nextDayCheckMs(moscow))
+    }
+
     // --- Resources ----------------------------------------------------------------------------------------
 
     private class StringsFile(val strings: Map<String, String>, val plurals: Map<String, Map<String, String>>)

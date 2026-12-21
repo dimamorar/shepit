@@ -77,6 +77,33 @@ object CaptureRules {
         is CaptureState.Recording -> state.mode
     }
 
+    /** What the capture service does when a start request reaches it. */
+    enum class ServiceStart {
+        /** A start is pending: the service records, in the mode that start asked for. */
+        BEGIN,
+
+        /**
+         * No start is pending: it was cancelled, or ended, before the service ran. The service only meets the
+         * platform's foreground contract and leaves: no recording, no notification left behind.
+         */
+        REFUSE,
+
+        /** The start ran out of time ([START_TIMEOUT_MS]) before the service ran: it is ended, with a short error. */
+        EXPIRED,
+    }
+
+    /**
+     * Whether a start request that reaches the service may still record. Every start path (the trampoline,
+     * for the keyboard, the tile, the widget and the home screen alike) sets [CaptureState.Starting] before it
+     * starts the service, so a request that finds no pending start is a late one: the user cancelled the start,
+     * or it failed, while the service was still on its way. It must not open the microphone.
+     */
+    fun onServiceStart(state: CaptureState, nowMs: Long): ServiceStart = when (state) {
+        is CaptureState.Starting -> if (startExpired(state, nowMs)) ServiceStart.EXPIRED else ServiceStart.BEGIN
+        // Idle: nothing pending. Recording: already begun by an earlier request; never a second start.
+        CaptureState.Idle, is CaptureState.Recording -> ServiceStart.REFUSE
+    }
+
     /** Where a start stands while the session is [CaptureState.Starting]. */
     enum class StartCheck {
         /** Upstream is still opening the microphone. */

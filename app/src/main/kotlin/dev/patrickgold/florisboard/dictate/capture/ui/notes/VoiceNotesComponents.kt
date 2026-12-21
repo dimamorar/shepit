@@ -82,7 +82,6 @@ import dev.patrickgold.florisboard.lib.compose.LocalPreviewFieldController
 import org.florisboard.lib.compose.autoMirrorForRtl
 import kotlinx.coroutines.delay
 import org.florisboard.lib.compose.stringRes
-import java.time.Duration
 import java.time.ZonedDateTime
 
 /*
@@ -316,9 +315,11 @@ internal fun NotesButton(
     ink: Boolean = false,
     icon: Int? = null,
     enabled: Boolean = true,
+    /** The pill's colour in place of the plain tone, such as the amber wash on an amber card; not with [ink]. */
+    container: Color? = null,
 ) {
     val colors = ShepitTheme.colors
-    val background = if (ink) colors.ink else colors.tone
+    val background = if (ink) colors.ink else container ?: colors.tone
     val content = if (ink) colors.onInk else colors.ink
     val height = if (small) 36.dp else 44.dp
     val interactions = remember { MutableInteractionSource() }
@@ -371,7 +372,8 @@ private fun Modifier.visualHeight(height: Dp): Modifier = layout { measurable, c
 
 /**
  * The current time for the "today" and "yesterday" of the screens: read again whenever the screen comes
- * back, and just after midnight while it stays open.
+ * back, and, while it stays open, just after each midnight and every [NotesMoment.MAX_DAY_CHECK_MS], so a
+ * changed clock or time zone shows too. It changes only when the date or the zone does.
  */
 @Composable
 internal fun rememberNow(): ZonedDateTime {
@@ -384,12 +386,13 @@ internal fun rememberNow(): ZonedDateTime {
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    val today = now.value.toLocalDate()
-    LaunchedEffect(today) {
-        val current = now.value
-        val midnight = today.plusDays(1).atStartOfDay(current.zone)
-        delay(Duration.between(ZonedDateTime.now(), midnight).toMillis().coerceAtLeast(0L) + 1_000L)
-        now.value = ZonedDateTime.now()
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(NotesMoment.nextDayCheckMs(ZonedDateTime.now()))
+            val current = ZonedDateTime.now()
+            val shown = now.value
+            if (current.toLocalDate() != shown.toLocalDate() || current.zone != shown.zone) now.value = current
+        }
     }
     return now.value
 }

@@ -41,6 +41,12 @@ class ShepitColors(val palette: ShepitPalette) {
     val warn = Color(palette.warn)
     val warnSoft = Color(palette.warnSoft)
 
+    /**
+     * The "saved" mark on an [ink] background, such as the home screen's snack: the other theme's [ok], as the
+     * mockup swaps them (`.snack .i`), because ink is dark in the light theme and light in the dark one.
+     */
+    val okOnInk = Color(if (palette.isDark) ShepitPalette.Light.ok else ShepitPalette.Dark.ok)
+
     /** The plaque colour for a tone; see [ShepitState.tone]. */
     fun container(tone: ShepitTone): Color = Color(palette.colorsFor(tone).container)
 

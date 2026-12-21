@@ -158,6 +158,30 @@ class CaptureRulesTest {
         assertEquals(4_000L, paused.elapsedMs(15_000L))
     }
 
+    // --- A start request that reaches the service late ------------------------------------------------
+
+    @Test
+    fun `pending start begins`() {
+        assertEquals(CaptureRules.ServiceStart.BEGIN, CaptureRules.onServiceStart(starting, now))
+        assertEquals(CaptureRules.ServiceStart.BEGIN, CaptureRules.onServiceStart(starting.copy(mode = CaptureMode.FIELD), now))
+    }
+
+    @Test
+    fun `cancelled start, then the service begins`() {
+        // The cancel ended the session before the service ran: the late start must not record.
+        assertEquals(CaptureRules.ServiceStart.REFUSE, CaptureRules.onServiceStart(CaptureState.Idle, now))
+    }
+
+    @Test
+    fun `expired start, then the service begins`() {
+        assertEquals(CaptureRules.ServiceStart.EXPIRED, CaptureRules.onServiceStart(staleStart, now))
+    }
+
+    @Test
+    fun `a start request while the session already records is no second start`() {
+        assertEquals(CaptureRules.ServiceStart.REFUSE, CaptureRules.onServiceStart(recording, now))
+    }
+
     // --- A stop while the session is still starting (review finding 4) ------------------------------
 
     @Test
