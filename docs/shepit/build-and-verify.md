@@ -45,7 +45,7 @@ Today: download `shepit-debug-apk` from the CI run (`gh run download <run-id> -n
 
 Planned (`shepit-37o`): CI publishes the APK to a GitHub pre-release, signed with one stable key, so updates install over each other.
 
-Until the rename (`shepit-hen`) the debug build's application ID is `net.devemperor.dictate.debug`.
+The application ID is `dev.morar.shepit` (debug build: `dev.morar.shepit.debug`), so Shepit installs next to Dictate from Google Play. Play purchases and Dictate Cloud do not work under this ID.
 
 ## Device verification
 
