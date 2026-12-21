@@ -55,6 +55,7 @@ google-services.json
 # Keystore files
 *.jks
 *.keystore
+*.p12
 keystore.properties
 crowdin.properties
 
