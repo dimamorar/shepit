@@ -29,7 +29,7 @@ Every two to four weeks, or when an upstream fix is wanted.
 |---|---|
 | `README.md` | Describes Shepit. Upstream edits its own README often; take ours and skim theirs for news. |
 | `SECURITY.md` | Upstream's routes reports to the upstream maintainer. |
-| `.gitignore` | Shepit appends Beads entries at the end; keep both sides. |
+| `.gitignore` | Shepit appends Beads entries at the end and `*.p12` to the keystore entries; keep both sides. |
 
 ### Deleted: keep deleted
 
@@ -41,7 +41,7 @@ Every two to four weeks, or when an upstream fix is wanted.
 
 ### Added: Shepit only
 
-`AGENTS.md`, `CLAUDE.md`, `docs/shepit/`, `mockups/`, `.beads/`, `.github/workflows/ci.yml`.
+`AGENTS.md`, `CLAUDE.md`, `docs/shepit/`, `mockups/`, `.beads/`, `.github/workflows/ci.yml`, `tools/release-key-setup.sh`.
 
 In the app: code under `app/src/main/kotlin/dev/patrickgold/florisboard/dictate/capture/` and its tests, resources named `shepit_*` (drawables, fonts, colours), and the licence entries `app/src/main/config/libraries/shepit-*.json` and `app/src/main/config/licenses/shepit-*.json`.
 

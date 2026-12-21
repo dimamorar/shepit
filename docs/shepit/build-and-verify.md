@@ -14,6 +14,10 @@ Owner's decision, 2026-12-20: CI is GitHub Actions and the device is the owner's
 
 `.github/workflows/ci.yml` runs on every pull request and on every push to `main`. It builds the debug APK, runs the unit tests and uploads the APK as the artifact `shepit-debug-apk`.
 
+On `main` (a push, or a manual run with `gh workflow run ci.yml --repo dimamorar/shepit --ref main`) a second job, `release`, builds the release APK, and a third, `publish`, publishes it; see [Getting the APK onto the phone](#getting-the-apk-onto-the-phone). The `release` job is the only one that reads the signing secrets, and it exists only in a run for `main`: a pull request, or a manual run on any other branch, skips it, so no build code from such a branch runs next to the key. It writes nothing to a cache: Gradle's cache is only read there, and the release build runs without Gradle's build cache and configuration cache.
+
+The actions the workflow uses are pinned to a commit, with the version in a comment. To update one, look up the commit of the new tag (`gh api repos/<owner>/<repo>/git/ref/tags/<tag>`, and once more through `git/tags/<sha>` when the tag is annotated) and replace both.
+
 A machine without the Android toolchain verifies through CI: push the branch, open the PR, then `gh pr checks --watch`.
 
 The two native libraries are cached in CI. The cache key covers `tools/fetch-sherpa-onnx.sh`, `tools/bergamot/` and `gradle/tools.versions.toml`; a change to any of them rebuilds Bergamot, which takes several minutes.
@@ -41,9 +45,53 @@ The APK lands in `app/build/outputs/apk/debug/`. Gradle is configured for a 6 GB
 
 ## Getting the APK onto the phone
 
-Today: download `shepit-debug-apk` from the CI run (`gh run download <run-id> -n shepit-debug-apk`) and install it. CI signs with a throwaway debug key, so a build from another run installs only after the previous one is uninstalled, and the settings go with it.
+Owner's decision, 2026-12-20: the APK reaches the phone through a GitHub pre-release, signed with one stable key, so each build installs over the previous one and keeps its settings.
 
-Planned (`shepit-37o`): CI publishes the APK to a GitHub pre-release, signed with one stable key, so updates install over each other.
+### Where it is
+
+After every merge into `main`, CI publishes the release build as the pre-release `latest-build`:
+
+- Release page: https://github.com/dimamorar/shepit/releases/tag/latest-build
+- Direct download: https://github.com/dimamorar/shepit/releases/download/latest-build/shepit.apk
+
+There is only ever one such pre-release, and it is never deleted. Each build replaces its APK, then its title and notes, then moves the tag to the new commit, so the link stays the same and older builds are not kept. Whichever step fails, an APK stays downloadable; the comment in `.github/workflows/ci.yml` lists what each failure leaves. The release title is the build's version, for example `6.5.1-build.57`: the version from `gradle.properties` and the CI run number. The same string is the app's version name, shown on the About screen.
+
+Before publishing, CI checks that the APK has exactly one signer and that it is the key from the secrets, by the SHA-256 digest of its certificate. The digest is in the log of the `release` job and is the one `tools/release-key-setup.sh` shows.
+
+The published APK is the `release` build type (application ID `dev.morar.shepit`). Upstream's `app/build.gradle.kts` already signs that build type from a `keystore.properties` file at the repository root; CI writes that file and the keystore from the secrets, builds, and deletes both. The release build is minified by R8, as upstream ships it.
+
+Every build has the `versionCode` in `gradle.properties`. An APK with the same signature and an equal `versionCode` replaces the installed one, so each build installs over the previous one. Once an upstream merge raises `versionCode`, an older build no longer installs over a newer one without uninstalling first. The rolling release keeps no older builds anyway.
+
+### Setting up the key, once
+
+The key is created on the owner's machine and reaches CI only as repository secrets. Until they exist, CI builds the release APK unsigned and does not publish it; the run stays green and shows the notice "Publishing skipped".
+
+1. Install the GitHub CLI and sign in (`gh auth login`), as an account with admin rights on `dimamorar/shepit`. A JDK (`keytool`) or `openssl` must be on the PATH.
+2. Run `tools/release-key-setup.sh` and follow it. It asks where to keep the keystore (default `~/.shepit/shepit-release.p12`) and for a password, which it does not show or print. It creates an RSA 4096 key valid for about 27 years and sets four secrets with `gh secret set`: `SHEPIT_RELEASE_KEYSTORE_BASE64`, `SHEPIT_RELEASE_KEYSTORE_PASSWORD`, `SHEPIT_RELEASE_KEY_ALIAS`, `SHEPIT_RELEASE_KEY_PASSWORD`.
+3. Back up the keystore file and its password outside the machine, for example both in a password manager.
+4. Publish the first build: merge anything into `main`, or `gh workflow run ci.yml --repo dimamorar/shepit --ref main`.
+
+The script is safe to re-run. When the keystore and all four secrets exist it does nothing unless asked. When the keystore exists and any secret is missing, for example after a run that stopped halfway, it names the missing ones, checks the password against the keystore and sets all four. It makes a new key only after the word `replace` is typed, and it refuses a keystore path inside a git work tree unless the word `inside` is typed.
+
+### Installing
+
+From the browser: open the direct download link on the phone, then install. The first time, Android asks to allow installs from the browser.
+
+Through Obtainium, which also checks for new builds:
+
+1. Add app, source URL `https://github.com/dimamorar/shepit`.
+2. Turn on "Include prereleases".
+3. Turn on "Use release title as version", so each build's title is its version and matches the version name of the installed app.
+
+Without step 3 Obtainium reads the version from the tag, which is always `latest-build`, and never sees a new build. "Use release date as version" does not work either: the release is updated in place, so its date stays the date of the first build.
+
+The debug APK from a CI run (`gh run download <run-id> -n shepit-debug-apk`) is a separate app, `dev.morar.shepit.debug`, signed with a throwaway key: it installs next to the release build, and each run's debug APK installs only after the previous one is uninstalled.
+
+### If the key is lost
+
+Without the keystore file or its password, no new build can be signed with the same key, and Android refuses an update signed with a different one. Every phone then has to uninstall Shepit, losing its settings unless they were saved first with the app's "Back up data" setting, and install the next build fresh. To start over, run `tools/release-key-setup.sh` and type `replace`; it keeps the old keystore file next to the new one.
+
+If the key leaks, do the same: anyone holding it can sign an APK that installs over Shepit.
 
 The application ID is `dev.morar.shepit` (debug build: `dev.morar.shepit.debug`), so Shepit installs next to Dictate from Google Play. Play purchases and Dictate Cloud do not work under this ID.
 
