@@ -39,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
@@ -77,15 +78,15 @@ import org.florisboard.lib.compose.stringRes
  * has the main button, the pill buttons and the icons; they are used from there.
  */
 
-/** The eyebrow over a headline (`.eyebrow`): 13 sp, ink3, with an icon or the live dot in front. */
+/** The eyebrow over a headline (`.eyebrow`): 13 sp, ink3, with a 20 dp icon (`.i`) or the live dot in front. */
 @Composable
 internal fun Eyebrow(text: String, icon: Int? = null, spin: Boolean = false, liveDot: Boolean = false) {
     val colors = ShepitTheme.colors
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         when {
             liveDot -> LiveDot()
-            spin -> NotesIconImage(NotesIcon.LOADER, colors.ink3, 16.dp)
-            icon != null -> ShepitIcon(id = icon, contentDescription = null, modifier = Modifier.size(16.dp), tint = colors.ink3)
+            spin -> NotesIconImage(NotesIcon.LOADER, colors.ink3, EyebrowIconSize)
+            icon != null -> ShepitIcon(id = icon, contentDescription = null, modifier = Modifier.size(EyebrowIconSize), tint = colors.ink3)
         }
         Text(text = text, style = ShepitTheme.type.caption, color = colors.ink3)
     }
@@ -229,7 +230,14 @@ internal fun FolderBanner(count: Int, onChooseFolder: () -> Unit, onShare: (() -
     ) {
         NotesButton(text = stringRes(R.string.shepit_home_choose_folder), onClick = onChooseFolder, small = true, ink = true)
         if (onShare != null) {
-            NotesButton(text = stringRes(R.string.shepit_home_share), onClick = onShare, small = true, icon = ShepitIcons.Share2)
+            // `.ban.warn .btn`: the plain pill takes a wash of amber on the amber card.
+            NotesButton(
+                text = stringRes(R.string.shepit_home_share),
+                onClick = onShare,
+                small = true,
+                icon = ShepitIcons.Share2,
+                container = colors.warn.copy(alpha = 0.14f),
+            )
         }
     }
 }
@@ -412,11 +420,14 @@ private fun ShimmerLines() {
     }
 }
 
-/** "Saved" (mockup 02 · 4): the file just written, over the dock, gone with the state a few seconds later. */
+/**
+ * "Saved" (mockup 02 · 4): the file just written, over the dock, gone with the state a few seconds later. The
+ * folder is named as the line under the ready headline names it, so a volume root reads "Internal storage".
+ */
 @Composable
 internal fun SavedSnack(fileName: String, folder: FolderLabel?) {
     val colors = ShepitTheme.colors
-    val folderName = (folder as? FolderLabel.Path)?.segments?.lastOrNull() ?: (folder as? FolderLabel.Name)?.name
+    val folderName = folder?.let { folderShortName(it) }
     Row(
         modifier = Modifier
             .padding(horizontal = BodyPadding)
@@ -428,7 +439,7 @@ internal fun SavedSnack(fileName: String, folder: FolderLabel?) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ShepitIcon(id = ShepitIcons.CircleCheck, contentDescription = null, modifier = Modifier.size(ShepitDimens.IconSize), tint = colors.ok)
+        ShepitIcon(id = ShepitIcons.CircleCheck, contentDescription = null, modifier = Modifier.size(ShepitDimens.IconSize), tint = colors.okOnInk)
         Column {
             Text(
                 text = stringRes(R.string.shepit_home_saved_title),
@@ -436,7 +447,7 @@ internal fun SavedSnack(fileName: String, folder: FolderLabel?) {
                 color = colors.onInk,
             )
             Text(
-                text = if (folderName != null) "$folderName/$fileName" else fileName,
+                text = savedNotePath(folderName, fileName),
                 style = ShepitTheme.type.rowSubtitle.copy(fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 1.4.em),
                 color = colors.onInk.copy(alpha = 0.7f),
                 maxLines = 1,
@@ -447,10 +458,14 @@ internal fun SavedSnack(fileName: String, folder: FolderLabel?) {
     }
 }
 
-/** The dock while recording (`.dock` with `.round` and `.rec.live`): cancel, and the ember "Save". */
+/**
+ * The dock while recording (`.dock` with `.round` and `.rec.live`): cancel, and the ember "Save". Not
+ * [enabled] while the microphone is still opening: both keep their place and look faded, and take no taps.
+ */
 @Composable
-internal fun RecordingDock(onSave: () -> Unit, onCancel: () -> Unit) {
+internal fun RecordingDock(enabled: Boolean, onSave: () -> Unit, onCancel: () -> Unit) {
     val colors = ShepitTheme.colors
+    val fade = if (enabled) 1f else DisabledAlpha
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -462,10 +477,11 @@ internal fun RecordingDock(onSave: () -> Unit, onCancel: () -> Unit) {
             Box(
                 modifier = Modifier
                     .size(ShepitDimens.MainButtonHeight)
+                    .alpha(fade)
                     .clip(CircleShape)
                     .background(colors.card)
                     .border(1.dp, colors.line, CircleShape)
-                    .clickable(role = Role.Button, onClick = onCancel),
+                    .clickable(enabled = enabled, role = Role.Button, onClick = onCancel),
                 contentAlignment = Alignment.Center,
             ) {
                 ShepitIcon(
@@ -479,9 +495,10 @@ internal fun RecordingDock(onSave: () -> Unit, onCancel: () -> Unit) {
                 modifier = Modifier
                     .weight(1f)
                     .height(ShepitDimens.MainButtonHeight)
+                    .alpha(fade)
                     .clip(ShepitDimens.PillShape)
                     .background(colors.accent)
-                    .clickable(role = Role.Button, onClick = onSave),
+                    .clickable(enabled = enabled, role = Role.Button, onClick = onSave),
                 horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -500,6 +517,12 @@ internal fun RecordingDock(onSave: () -> Unit, onCancel: () -> Unit) {
         }
     }
 }
+
+/** The eyebrow's icon: the mockup's `.i`, 20 px. */
+private val EyebrowIconSize = 20.dp
+
+/** How faded the recording dock is while it takes no taps. */
+private const val DisabledAlpha = 0.45f
 
 /** The time and state line of a note (`.n-m`): 12.5 sp, medium, tabular figures. */
 private val MetaText

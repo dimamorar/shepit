@@ -25,9 +25,6 @@ object ShepitHomeRoutes {
     @Serializable
     @Deeplink("shepit/home")
     object Home
-
-    /** [Home] as a deep link, opened with `Intent.ACTION_VIEW` and `Intent.CATEGORY_BROWSABLE`. */
-    const val HOME_DEEP_LINK = "ui://florisboard/shepit/home"
 }
 
 /** Registers the home screen. */

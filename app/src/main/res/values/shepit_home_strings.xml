@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Shepit: the home screen (dictate/capture/ui/home). Placeholders in braces are filled by stringRes(); keep
-     them in every translation. A "_italic" string is the word of its headline set in italics; leave it empty
-     if the translation has no such word. -->
+     them in every translation. A "_italic" string is the word of its headline set in italics; it must appear
+     in the headline exactly as written there (HomeModelTest checks it). -->
 <resources>
     <string name="shepit_home_settings">Settings</string>
 

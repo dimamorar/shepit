@@ -80,6 +80,13 @@ enum class HomeButton {
 
     /** Stops and saves the running recording; a round "cancel" sits next to it. */
     SAVE,
+
+    /**
+     * The recording was asked for and the microphone is still opening. The dock looks as it does while
+     * recording, so nothing moves when the recording begins, but "Save" and "cancel" are disabled: a stop now
+     * has nothing to save, and the second tap of a double tap on "New note" lands right there.
+     */
+    STARTING,
 }
 
 /** The card under the headline, in the two states that have one (mockup 02 · 5 and 02 · 6). */
@@ -153,7 +160,11 @@ data class HomeModel(
     /** Recordings that are not notes yet, for the "Voice notes" row: what the section's queue card counts. */
     val queueWaiting: Int,
 ) {
-    val showCancel: Boolean get() = button == HomeButton.SAVE
+    /** The recording dock (cancel and "Save") instead of the single button. */
+    val showCancel: Boolean get() = button == HomeButton.SAVE || button == HomeButton.STARTING
+
+    /** Whether the dock's buttons take taps: not while the recording is still [HomeButton.STARTING]. */
+    val buttonEnabled: Boolean get() = button != HomeButton.STARTING
 
     companion object {
         /**
@@ -196,6 +207,7 @@ data class HomeModel(
                 else -> null
             }
             val button = when {
+                state == ShepitState.RECORDING && status.starting -> HomeButton.STARTING
                 state == ShepitState.RECORDING -> HomeButton.SAVE
                 !preconditions.microphone -> HomeButton.ALLOW_MICROPHONE
                 !preconditions.folderChosen -> HomeButton.CHOOSE_FOLDER
@@ -220,7 +232,7 @@ data class HomeModel(
             return HomeRecording(
                 elapsedMs = elapsed,
                 paused = status.paused,
-                starting = base == null && !status.paused,
+                starting = status.starting,
                 mode = status.mode ?: CaptureMode.NOTE,
             )
         }
@@ -296,6 +308,24 @@ fun formatElapsed(ms: Long): String {
         String.format(Locale.ROOT, "%d:%02d", minutes, seconds)
     }
 }
+
+/**
+ * The "Saved" snack's line: the folder's short name, then the file ("Inbox/2026-12-20-144200.md"); the file
+ * alone while the folder's name is not known yet.
+ */
+fun savedNotePath(folderName: String?, fileName: String): String =
+    if (folderName.isNullOrEmpty()) fileName else "$folderName/$fileName"
+
+/**
+ * How long until the recording timer, counted from the chronometer [base], shows its next whole second at
+ * [nowMs]: just past that boundary, so a tick never lands a hair early and shows the old second again.
+ */
+fun delayToNextSecond(base: Long, nowMs: Long): Long {
+    val intoSecond = Math.floorMod(nowMs - base, 1_000L)
+    return 1_000L - intoSecond + TIMER_TICK_SLACK_MS
+}
+
+private const val TIMER_TICK_SLACK_MS = 5L
 
 /** The keyboard row's state: whether the system has Shepit's keyboard on, and as the current one. */
 enum class HomeKeyboard {

@@ -135,7 +135,49 @@ class HomeModelTest {
         assertEquals(ShepitState.RECORDING, starting.state)
         assertEquals("0:00", starting.recording?.timerText)
         assertEquals(true, starting.recording?.starting)
-        assertEquals(HomeButton.SAVE, starting.button)
+    }
+
+    @Test
+    fun `while the microphone opens nothing in the dock can stop or cancel the recording`() {
+        val status = ShepitStatusMapper.map(
+            CaptureState.Starting(CaptureMode.NOTE, requestedAtMs = elapsed - 100L),
+            emptyList(),
+            true,
+            true,
+            null,
+            elapsed,
+        )
+        assertTrue(status.starting)
+        val m = HomeModel.of(status, emptyList(), emptyList(), now, elapsed, ready)
+        assertEquals(HomeButton.STARTING, m.button)
+        // The dock keeps its place, so nothing jumps when the recording begins, but takes no taps.
+        assertTrue(m.showCancel)
+        assertFalse(m.buttonEnabled)
+    }
+
+    @Test
+    fun `a start from the keyboard that is still opening the microphone is not stoppable either`() {
+        val m = model(capture = CaptureState.Starting(CaptureMode.FIELD, requestedAtMs = elapsed - 100L))
+        assertEquals(HomeButton.STARTING, m.button)
+        assertFalse(m.buttonEnabled)
+    }
+
+    @Test
+    fun `once the recorder runs the dock takes taps again`() {
+        val rec = CaptureState.Recording(CaptureMode.NOTE, startedAtMs = elapsed - 200L, accumulatedMs = 0L, paused = false, startedAtWallMillis = 0L)
+        val m = model(capture = rec)
+        assertFalse(status(capture = rec).starting)
+        assertEquals(HomeButton.SAVE, m.button)
+        assertTrue(m.buttonEnabled)
+    }
+
+    @Test
+    fun `a start that expired is not a recording any more`() {
+        val expired = CaptureState.Starting(CaptureMode.NOTE, requestedAtMs = elapsed - 60_000L)
+        val m = model(capture = expired)
+        assertEquals(ShepitState.READY, m.state)
+        assertEquals(HomeButton.NEW_NOTE, m.button)
+        assertTrue(m.buttonEnabled)
     }
 
     @Test
@@ -321,6 +363,24 @@ class HomeModelTest {
         assertEquals("0:42", formatElapsed(42_999L))
         assertEquals("12:05", formatElapsed(725_000L))
         assertEquals("1:02:03", formatElapsed(3_723_000L))
+    }
+
+    @Test
+    fun `the saved snack names the folder, a volume root as well, and the file alone without one`() {
+        assertEquals("Inbox/2026-12-20-144200.md", savedNotePath("Inbox", "2026-12-20-144200.md"))
+        assertEquals("Internal storage/2026-12-20-144200.md", savedNotePath("Internal storage", "2026-12-20-144200.md"))
+        assertEquals("2026-12-20-144200.md", savedNotePath(null, "2026-12-20-144200.md"))
+        assertEquals("2026-12-20-144200.md", savedNotePath("", "2026-12-20-144200.md"))
+    }
+
+    @Test
+    fun `the timer ticks once a second, just past each second of the recording`() {
+        val base = 10_000L
+        assertEquals(1_005L, delayToNextSecond(base, base))
+        assertEquals(705L, delayToNextSecond(base, base + 2_300L))
+        assertEquals(6L, delayToNextSecond(base, base + 999L))
+        // A clock read a moment before the base (the recording just began) still waits for the first second.
+        assertEquals(105L, delayToNextSecond(base, base - 100L))
     }
 
     @Test

@@ -25,12 +25,12 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -42,10 +42,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -56,7 +56,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -65,6 +67,8 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.currentStateAsState
 import dev.patrickgold.florisboard.R
 import dev.patrickgold.florisboard.app.FlorisPreferenceStore
 import dev.patrickgold.florisboard.app.LocalNavController
@@ -93,8 +97,10 @@ import dev.patrickgold.florisboard.dictate.provider.ProviderRegistry
 import dev.patrickgold.florisboard.lib.compose.LocalPreviewFieldController
 import dev.patrickgold.florisboard.lib.util.InputMethodUtils
 import dev.patrickgold.jetpref.datastore.model.collectAsState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.florisboard.lib.compose.resourcesContext
 import org.florisboard.lib.compose.stringRes
 import java.time.ZonedDateTime
@@ -128,11 +134,12 @@ fun ShepitHomeScreen() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val status by CaptureStatusNotifier.status.collectAsState()
-    val queue by remember { VoiceNotes.observeQueue(context) }.collectAsState(initial = emptyList())
-    val recent by remember { VoiceNotes.observeRecentNotes(context) }.collectAsState(initial = emptyList())
+    // Collected only while the screen is started: nothing is read for a screen nobody sees.
+    val status by CaptureStatusNotifier.status.collectAsStateWithLifecycle()
+    val queue by remember { VoiceNotes.observeQueue(context) }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val recent by remember { VoiceNotes.observeRecentNotes(context) }.collectAsStateWithLifecycle(initialValue = emptyList())
     val settings = remember { VoiceNotes.settings(context) }
-    val folder by remember { settings.observeFolder() }.collectAsState(initial = settings.notesFolder)
+    val folder by remember { settings.observeFolder() }.collectAsStateWithLifecycle(initialValue = settings.notesFolder)
     val folderInfo by produceState<Pair<Uri, VoiceNotesSystem.FolderInfo>?>(null, folder, resumes) {
         value = folder?.let { it to VoiceNotesSystem.inspectFolder(context, it) }
     }
@@ -142,11 +149,16 @@ fun ShepitHomeScreen() {
     // A grant or a revocation in the system's settings shows when the app comes back.
     LaunchedEffect(resumes) { microphone = hasMicrophone(context) }
 
-    val ticking = status.state == ShepitState.RECORDING && status.chronometerBaseMs != null
-    val elapsedNow by produceState(SystemClock.elapsedRealtime(), ticking) {
+    // The timer shows whole seconds: one tick just past each second of the recording, and none while the
+    // screen is stopped or the clock is not running (starting, paused).
+    val lifecycleState by lifecycleOwner.lifecycle.currentStateAsState()
+    val visible = lifecycleState.isAtLeast(Lifecycle.State.STARTED)
+    val clockBase = status.chronometerBaseMs?.takeIf { status.state == ShepitState.RECORDING && visible }
+    val elapsedNow by produceState(SystemClock.elapsedRealtime(), clockBase) {
         value = SystemClock.elapsedRealtime()
-        while (ticking) {
-            delay(TIMER_TICK_MS)
+        if (clockBase == null) return@produceState
+        while (true) {
+            delay(delayToNextSecond(clockBase, SystemClock.elapsedRealtime()))
             value = SystemClock.elapsedRealtime()
         }
     }
@@ -164,8 +176,11 @@ fun ShepitHomeScreen() {
     val chooseFailed = stringRes(R.string.shepit_notes_choose_failed)
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
-            runCatching { VoiceNotes.chooseFolder(context, uri) }
-                .onFailure { Toast.makeText(context, chooseFailed, Toast.LENGTH_LONG).show() }
+            // Persisting the grant and scheduling the writes are Binder calls: off the main thread.
+            scope.launch {
+                val chosen = withContext(Dispatchers.IO) { runCatching { VoiceNotes.chooseFolder(context, uri) } }
+                chosen.onFailure { Toast.makeText(context, chooseFailed, Toast.LENGTH_LONG).show() }
+            }
         }
     }
     val microphoneDenied = stringRes(R.string.shepit_home_microphone_denied)
@@ -188,6 +203,8 @@ fun ShepitHomeScreen() {
             HomeButton.ALLOW_MICROPHONE -> microphoneRequest.launch(Manifest.permission.RECORD_AUDIO)
             HomeButton.CHOOSE_FOLDER -> folderPicker.launch(null)
             HomeButton.SAVE -> CaptureCoordinator.stop(context)
+            // The microphone is still opening: nothing to save yet, and the tap may be a double tap's second.
+            HomeButton.STARTING -> Unit
         }
     }
 
@@ -202,7 +219,11 @@ fun ShepitHomeScreen() {
         },
         bottomBar = {
             if (model.showCancel) {
-                RecordingDock(onSave = onMainButton, onCancel = { CaptureCoordinator.cancel(context) })
+                RecordingDock(
+                    enabled = model.buttonEnabled,
+                    onSave = onMainButton,
+                    onCancel = { CaptureCoordinator.cancel(context) },
+                )
             } else {
                 NotesDockButton(
                     text = stringRes(model.button.textRes()),
@@ -235,7 +256,7 @@ fun ShepitHomeScreen() {
                 when (val banner = model.banner) {
                     is HomeBanner.WaitingForNetwork -> NetworkBanner(
                         count = banner.count,
-                        onRetry = { scope.launch { VoiceNotes.retryNow(context) } },
+                        onRetry = { scope.launch(Dispatchers.IO) { VoiceNotes.retryNow(context) } },
                         onQueue = { navController.navigate(VoiceNotesRoutes.Queue) },
                     )
                     is HomeBanner.FolderUnavailable -> {
@@ -284,7 +305,8 @@ private fun HomeTopBar(recording: Boolean, onSettings: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .height(56.dp)
+            // At least the mockup's 56 dp; taller rather than cut when a large font scale needs it.
+            .heightIn(min = 56.dp)
             .padding(start = 22.dp, end = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -365,7 +387,7 @@ private fun HomeButton.textRes(): Int = when (this) {
     HomeButton.NEW_NOTE -> R.string.shepit_home_new_note
     HomeButton.ALLOW_MICROPHONE -> R.string.shepit_home_allow_microphone
     HomeButton.CHOOSE_FOLDER -> R.string.shepit_home_choose_folder
-    HomeButton.SAVE -> R.string.shepit_home_save
+    HomeButton.SAVE, HomeButton.STARTING -> R.string.shepit_home_save
 }
 
 /** The weekday and date of [now] as the eyebrow says it: "Sunday, 20 December", "Воскресенье, 20 декабря". */
@@ -382,9 +404,9 @@ private fun homeLocale(): Locale {
     return if (locales.isEmpty) Locale.getDefault() else locales[0]
 }
 
-/** The last folder of [label], as the headline names it: "Inbox". */
+/** The last folder of [label], as the headline and the "Saved" snack name it: "Inbox", "Internal storage". */
 @Composable
-private fun folderShortName(label: FolderLabel): String = when (label) {
+internal fun folderShortName(label: FolderLabel): String = when (label) {
     is FolderLabel.Path -> label.segments.lastOrNull() ?: folderLabelText(label)
     else -> folderLabelText(label)
 }
@@ -410,6 +432,7 @@ private fun EntryRows(
 ) {
     val context = LocalContext.current
     val prefs by FlorisPreferenceStore
+    // Upstream's preference store has its own collectAsState (jetpref), with no lifecycle-aware variant.
     val providerId by prefs.dictate.transcriptionProviderId.collectAsState()
     val accounts by prefs.dictate.providerAccounts.collectAsState()
     val provider = remember(providerId, accounts) { providerLine(providerId, accounts) }
@@ -526,23 +549,33 @@ private fun RecordingBody(recording: HomeRecording, folder: FolderLabel?, modifi
     }
 }
 
-/** The recording's clock (`.timer`): 96 sp, tabular figures; smaller once it runs past an hour. */
+/**
+ * The recording's clock (`.timer`): 96 sp, tabular figures; smaller once it runs past an hour. It is already
+ * display-sized, so it follows the system font scale only up to [TIMER_MAX_FONT_SCALE]; past that, "1:02:03"
+ * would no longer fit the width of a phone and would be cut.
+ */
 @Composable
 private fun TimerText(text: String) {
-    Text(
-        text = text,
-        color = ShepitTheme.colors.ink,
-        style = ShepitTheme.type.display.copy(
-            fontSize = if (text.length > 5) 72.sp else 96.sp,
-            fontWeight = FontWeight.Medium,
-            lineHeight = 0.95.em,
-            letterSpacing = (-0.06).em,
-            fontFeatureSettings = "tnum",
-        ),
-        maxLines = 1,
-        softWrap = false,
-        modifier = Modifier.padding(top = 12.dp).offset(x = (-4).dp),
-    )
+    val density = LocalDensity.current
+    val capped = remember(density) {
+        Density(density.density, density.fontScale.coerceAtMost(TIMER_MAX_FONT_SCALE))
+    }
+    CompositionLocalProvider(LocalDensity provides capped) {
+        Text(
+            text = text,
+            color = ShepitTheme.colors.ink,
+            style = ShepitTheme.type.display.copy(
+                fontSize = if (text.length > 5) 72.sp else 96.sp,
+                fontWeight = FontWeight.Medium,
+                lineHeight = 0.95.em,
+                letterSpacing = (-0.06).em,
+                fontFeatureSettings = "tnum",
+            ),
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(top = 12.dp).offset(x = (-4).dp),
+        )
+    }
 }
 
 /** Starts a note through the one start path; opened while recording, the trampoline stops and saves instead. */
@@ -569,5 +602,9 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
-private const val TIMER_TICK_MS = 200L
+/**
+ * "12:05" at 96 sp and "1:02:03" at 72 sp are each about 230 dp wide at scale 1; a 360 dp phone has about
+ * 310 dp for them, so 1.2 leaves room for a wider font.
+ */
+private const val TIMER_MAX_FONT_SCALE = 1.2f
 private const val ELLIPSIS = "…"

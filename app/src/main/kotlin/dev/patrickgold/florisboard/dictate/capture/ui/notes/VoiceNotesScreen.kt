@@ -57,7 +57,9 @@ import dev.patrickgold.florisboard.dictate.capture.ui.theme.ShepitIcons
 import dev.patrickgold.florisboard.dictate.capture.ui.theme.ShepitTheme
 import dev.patrickgold.florisboard.dictate.capture.ui.theme.ShepitTone
 import dev.patrickgold.florisboard.dictate.capture.ui.theme.headlineWithItalic
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.florisboard.lib.compose.pluralsRes
 import org.florisboard.lib.compose.resourcesContext
 import org.florisboard.lib.compose.stringRes
@@ -77,12 +79,16 @@ fun VoiceNotesScreen() {
     val context = LocalContext.current
     val settings = remember { VoiceNotes.settings(context) }
     val folder by remember { settings.observeFolder() }.collectAsState(initial = settings.notesFolder)
+    val scope = rememberCoroutineScope()
     val chooseFailed = stringRes(R.string.shepit_notes_choose_failed)
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
-            // The grant is persisted by VoiceNotesSettings.chooseFolder, so it survives a restart.
-            runCatching { VoiceNotes.chooseFolder(context, uri) }
-                .onFailure { Toast.makeText(context, chooseFailed, Toast.LENGTH_LONG).show() }
+            // The grant is persisted by VoiceNotesSettings.chooseFolder, so it survives a restart. Persisting it
+            // and scheduling the writes are Binder calls: off the main thread.
+            scope.launch {
+                val chosen = withContext(Dispatchers.IO) { runCatching { VoiceNotes.chooseFolder(context, uri) } }
+                chosen.onFailure { Toast.makeText(context, chooseFailed, Toast.LENGTH_LONG).show() }
+            }
         }
     }
     val current = folder
@@ -188,7 +194,7 @@ private fun FolderScreen(folder: Uri, onChange: () -> Unit) {
                 }
             },
             onChange = onChange,
-            onReset = { VoiceNotes.resetFolder(context) },
+            onReset = { scope.launch(Dispatchers.IO) { VoiceNotes.resetFolder(context) } },
         )
 
         NotesCard {
