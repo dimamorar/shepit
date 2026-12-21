@@ -41,6 +41,29 @@ class CaptureSettings private constructor(private val prefs: SharedPreferences) 
         awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
 
+    /**
+     * Whether the Quick Settings tile is in the shade, as far as the app can know (`shepit-cf8.3`): set when
+     * the system reports the tile added, listening, or already added, cleared when it reports it removed.
+     * Android offers no query for it, so after the app's data is cleared it reads false until the tile is
+     * next seen by the system.
+     */
+    var tileAdded: Boolean
+        get() = prefs.getBoolean(KEY_TILE_ADDED, false)
+        set(value) {
+            if (prefs.getBoolean(KEY_TILE_ADDED, false) != value || !prefs.contains(KEY_TILE_ADDED)) {
+                prefs.edit().putBoolean(KEY_TILE_ADDED, value).apply()
+            }
+        }
+
+    fun observeTileAdded(): Flow<Boolean> = callbackFlow {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == KEY_TILE_ADDED || key == null) trySend(tileAdded)
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        trySend(tileAdded)
+        awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+
     /** The running session, written when its recorder runs and removed when it ends. */
     data class SessionMarker(val startedAtWallMillis: Long, val mode: CaptureMode)
 
@@ -70,6 +93,7 @@ class CaptureSettings private constructor(private val prefs: SharedPreferences) 
     companion object {
         private const val FILE = "shepit_capture"
         private const val KEY_BACKGROUND = "background_recording"
+        private const val KEY_TILE_ADDED = "tile_added"
         private const val KEY_SESSION_STARTED = "session_started_at"
         private const val KEY_SESSION_MODE = "session_mode"
 

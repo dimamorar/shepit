@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shepit: the Quick Settings tile (shepit-cf8.3). Russian wording follows the mockup, sections 03 and 06. -->
+<resources>
+    <!-- The tile's second line, one per state (mockup 06) -->
+    <string name="shepit_tile_new_note">New note</string>
+    <string name="shepit_tile_recording">Recording</string>
+    <plurals name="shepit_tile_recording_minutes">
+        <item quantity="one">Recording · %1$d min</item>
+        <item quantity="other">Recording · %1$d min</item>
+    </plurals>
+    <string name="shepit_tile_paused">Paused</string>
+    <plurals name="shepit_tile_paused_minutes">
+        <item quantity="one">Paused · %1$d min</item>
+        <item quantity="other">Paused · %1$d min</item>
+    </plurals>
+    <string name="shepit_tile_transcribing">Transcribing…</string>
+    <string name="shepit_tile_saved">Saved</string>
+    <plurals name="shepit_tile_queued">
+        <item quantity="one">Queued: %1$d</item>
+        <item quantity="other">Queued: %1$d</item>
+    </plurals>
+    <string name="shepit_tile_folder_needed">Folder needed</string>
+    <string name="shepit_tile_microphone_needed">Microphone needed</string>
+    <string name="shepit_tile_microphone_busy">Microphone busy</string>
+
+    <!-- A tap that needs setup first: a short notice before the Voice notes section opens -->
+    <string name="shepit_tile_setup_folder">Choose a folder for voice notes</string>
+    <string name="shepit_tile_setup_microphone">Allow the microphone for voice notes</string>
+
+    <!-- The row in the launch card of the Voice notes section (mockup 03) -->
+    <string name="shepit_tile_row_title">Tile in the shade</string>
+    <string name="shepit_tile_row_subtitle">Start from the lock screen</string>
+    <string name="shepit_tile_row_hint">Swipe down twice, tap the pencil and drag Shepit in among the tiles</string>
+    <string name="shepit_tile_row_microphone">Needs microphone access to record</string>
+    <string name="shepit_tile_row_add">Add</string>
+    <string name="shepit_tile_row_added">Added</string>
+    <string name="shepit_tile_row_allow">Allow</string>
+    <string name="shepit_tile_add_failed">Could not add the tile</string>
+</resources>

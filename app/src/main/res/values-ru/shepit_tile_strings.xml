@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shepit: the Quick Settings tile (shepit-cf8.3). Wording from the mockup, sections 03 and 06. -->
+<resources>
+    <string name="shepit_tile_new_note">Новая заметка</string>
+    <string name="shepit_tile_recording">Запись</string>
+    <plurals name="shepit_tile_recording_minutes">
+        <item quantity="one">Запись · %1$d мин</item>
+        <item quantity="few">Запись · %1$d мин</item>
+        <item quantity="many">Запись · %1$d мин</item>
+        <item quantity="other">Запись · %1$d мин</item>
+    </plurals>
+    <string name="shepit_tile_paused">Пауза</string>
+    <plurals name="shepit_tile_paused_minutes">
+        <item quantity="one">Пауза · %1$d мин</item>
+        <item quantity="few">Пауза · %1$d мин</item>
+        <item quantity="many">Пауза · %1$d мин</item>
+        <item quantity="other">Пауза · %1$d мин</item>
+    </plurals>
+    <string name="shepit_tile_transcribing">Расшифровка…</string>
+    <string name="shepit_tile_saved">Сохранено</string>
+    <plurals name="shepit_tile_queued">
+        <item quantity="one">В очереди: %1$d</item>
+        <item quantity="few">В очереди: %1$d</item>
+        <item quantity="many">В очереди: %1$d</item>
+        <item quantity="other">В очереди: %1$d</item>
+    </plurals>
+    <string name="shepit_tile_folder_needed">Нужна папка</string>
+    <string name="shepit_tile_microphone_needed">Нужен микрофон</string>
+    <string name="shepit_tile_microphone_busy">Микрофон занят</string>
+
+    <string name="shepit_tile_setup_folder">Выбери папку для голосовых заметок</string>
+    <string name="shepit_tile_setup_microphone">Разреши микрофон для голосовых заметок</string>
+
+    <string name="shepit_tile_row_title">Плитка в шторке</string>
+    <string name="shepit_tile_row_subtitle">Запуск с экрана блокировки</string>
+    <string name="shepit_tile_row_hint">Дважды проведи вниз, нажми карандаш и перетащи Shepit к плиткам</string>
+    <string name="shepit_tile_row_microphone">Для записи нужен доступ к микрофону</string>
+    <string name="shepit_tile_row_add">Добавить</string>
+    <string name="shepit_tile_row_added">Добавлена</string>
+    <string name="shepit_tile_row_allow">Разрешить</string>
+    <string name="shepit_tile_add_failed">Не удалось добавить плитку</string>
+</resources>

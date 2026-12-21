@@ -135,4 +135,17 @@ While a capture session is starting or running, `CaptureHooks.ownsDictation()` i
 
 Not taken over, so they keep upstream's behaviour with the setting on: push-to-talk holds (they start through `onPushToTalkDown`, not the tap), instant recording (every keyboard open would leave a microphone running after it closes), the live prompt, and continuing an interrupted recording.
 
+### The tile
+
+Built in `dictate/capture/tile/` (Beads `shepit-cf8.3`). It reads the shared status and opens the trampoline; nothing else.
+
+| Symbol | What it is |
+|---|---|
+| `DictateCaptureTileService` | The toggleable Quick Settings tile. A tap calls `startActivityAndCollapse` with `CaptureTrampolineActivity.pendingIntent(context, CaptureMode.NOTE)` (the `Intent` overload below API 34, where the `PendingIntent` one does not exist). It never starts a service and never wraps the tap in `unlockAndRun`. Between `onStartListening` and `onStopListening` it follows `CaptureStatusNotifier.status`, upstream's dictation state, the folder and the audio mode, and redraws once a minute while recording. It is not an active tile (`ACTIVE_TILE` is not set), so the system binds it and calls `onStartListening` each time the shade opens; nothing refreshes it while the shade is closed, and `TileService.requestListeningState` would do nothing. |
+| `CaptureTileModel.map`, `TileInputs`, `TileModel` | Plain Kotlin: the shared status, plus whether a folder is saved, the microphone permission, a call and another dictation, to the tile's state (`STATE_INACTIVE`, `STATE_ACTIVE`, `STATE_UNAVAILABLE`), mark and subtitle. `nextRefreshMs` is the wait for the next whole minute. |
+| `CaptureRules.setupNeeds`, `TrampolineAction.SETUP` | What a `NOTE` start needs first: the microphone permission and a saved folder. A start that needs either does not start the service: the trampoline names what is missing, asks to unlock (`requestDismissKeyguard`) and opens the Voice notes section. A saved folder that cannot be reached is not setup: the recording waits in the queue as `PENDING_WRITE` (spec, edge case 5). `FIELD` starts from the keyboard are not checked, as in slice 2. A stop is never blocked. |
+| `CaptureSettings.tileAdded`, `ui/notes/TileRow`, `TileRowModel` | Whether the system reported the tile added (`onTileAdded`, `onStartListening`, the "add" dialog's result) or removed; the "Tile in the shade" row of the launch card, with "Add" (`StatusBarManager.requestAddTileService`, API 33) and the microphone request. |
+
+`CaptureCoordinator.onTrampoline` now takes whether a folder is saved and returns `TrampolineOutcome` (`Wait`, `Done`, `Setup`) instead of a boolean. The trampoline's public `intent` and `pendingIntent` are unchanged.
+
 Requirements, edge cases and acceptance scenarios: [spec.md](spec.md).
