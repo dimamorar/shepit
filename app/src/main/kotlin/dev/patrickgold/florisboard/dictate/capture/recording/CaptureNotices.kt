@@ -30,7 +30,38 @@ enum class CaptureChannel {
     ATTENTION,
 }
 
-enum class NoticeKind { RECORDING, TRANSCRIBING, SAVED, WAITING_FOR_NETWORK, FOLDER_UNAVAILABLE, NOT_SAVED }
+enum class NoticeKind { RECORDING, TRANSCRIBING, SAVED, WAITING_FOR_NETWORK, FOLDER_UNAVAILABLE, NOT_SAVED, LIMIT_REACHED }
+
+/**
+ * Which notification a notice is posted as. A notice replaces another in place only within one slot; moving
+ * to another slot is a new notification, which is what lets "folder unavailable" sound when it appears even
+ * though every notice is built to alert only once.
+ */
+enum class NoticeSlot {
+    /** The capture service's foreground notification. */
+    RECORDING,
+
+    /** Transcribing and waiting for the network, updated in place. */
+    STATUS,
+
+    /** Folder unavailable. */
+    ATTENTION,
+
+    /** "Saved" and "not saved". */
+    RESULT,
+
+    /** A recording the safety limit ended. */
+    LIMIT,
+}
+
+/** The screen a tap on the notice opens. */
+enum class NoticeTarget {
+    /** The Voice notes section, where the folder is chosen. */
+    SECTION,
+
+    /** The queue screen. */
+    QUEUE,
+}
 
 enum class NoticeAction {
     /** Stop the recording and save it. */
@@ -66,6 +97,8 @@ data class NoticeSpec(
     /** The length of the recording being transcribed, when known. */
     val durationMs: Long? = null,
     val fileName: String? = null,
+    /** What a tap on the notice opens; null opens nothing. */
+    val opens: NoticeTarget? = null,
 )
 
 /** What each notification says and offers, per state (mockup section 08, "Уведомление"). */
@@ -73,6 +106,40 @@ object CaptureNotices {
 
     /** How long "saved" and "not saved" stay before they remove themselves. */
     const val RESULT_TIMEOUT_MS = 5_000L
+
+    fun slot(kind: NoticeKind): NoticeSlot = when (kind) {
+        NoticeKind.RECORDING -> NoticeSlot.RECORDING
+        NoticeKind.TRANSCRIBING, NoticeKind.WAITING_FOR_NETWORK -> NoticeSlot.STATUS
+        NoticeKind.FOLDER_UNAVAILABLE -> NoticeSlot.ATTENTION
+        NoticeKind.SAVED, NoticeKind.NOT_SAVED -> NoticeSlot.RESULT
+        NoticeKind.LIMIT_REACHED -> NoticeSlot.LIMIT
+    }
+
+    /**
+     * Whether the notice shows the system's timestamp ("Shepit · now", "Shepit · 14:51" in the mockup).
+     * Every notice does except the recording, whose header holds its running clock instead, or nothing
+     * while it starts or is paused.
+     */
+    fun showsTime(spec: NoticeSpec): Boolean = spec.kind != NoticeKind.RECORDING
+
+    /** What the status notifier does when the status notice changes from [previous] to [next]. */
+    data class StatusUpdate(
+        /** A slot whose notice is gone now: cancel it. */
+        val cancel: NoticeSlot?,
+        /** The notice to post, in its own [slot]; null posts nothing. */
+        val post: NoticeSpec?,
+    )
+
+    /**
+     * Null when nothing changed. A notice in the same slot as before is an update in place, which does not
+     * alert again; a notice in another slot is a new notification, and the old slot is cleared.
+     */
+    fun statusUpdate(previous: NoticeSpec?, next: NoticeSpec?): StatusUpdate? {
+        if (previous == next) return null
+        val previousSlot = previous?.let { slot(it.kind) }
+        val nextSlot = next?.let { slot(it.kind) }
+        return StatusUpdate(cancel = previousSlot?.takeIf { it != nextSlot }, post = next)
+    }
 
     /**
      * The capture service's own ongoing notification. Starting and paused recordings show no running clock;
@@ -102,18 +169,21 @@ object CaptureNotices {
             indeterminateProgress = true,
             count = status.transcribingCount,
             durationMs = lastRecordingMs?.takeIf { status.transcribingCount == 1 },
+            opens = NoticeTarget.QUEUE,
         )
         ShepitState.WAITING_FOR_NETWORK -> NoticeSpec(
             kind = NoticeKind.WAITING_FOR_NETWORK,
             channel = CaptureChannel.PROGRESS,
             actions = listOf(NoticeAction.RETRY),
             count = status.waitingForNetworkCount,
+            opens = NoticeTarget.QUEUE,
         )
         ShepitState.FOLDER_UNAVAILABLE -> NoticeSpec(
             kind = NoticeKind.FOLDER_UNAVAILABLE,
             channel = CaptureChannel.ATTENTION,
             actions = listOf(NoticeAction.CHOOSE_FOLDER),
             count = status.waitingForFolderCount,
+            opens = NoticeTarget.SECTION,
         )
     }
 
@@ -129,5 +199,16 @@ object CaptureNotices {
         kind = NoticeKind.NOT_SAVED,
         channel = CaptureChannel.RESULT,
         timeoutMs = RESULT_TIMEOUT_MS,
+    )
+
+    /**
+     * The safety limit ended a recording and saved it as a note (spec, edge case 4). Silent, and it stays
+     * until swiped: the user was most likely away when it happened. A tap opens the queue, where the
+     * recording waits for its transcript.
+     */
+    fun limitReached(): NoticeSpec = NoticeSpec(
+        kind = NoticeKind.LIMIT_REACHED,
+        channel = CaptureChannel.RESULT,
+        opens = NoticeTarget.QUEUE,
     )
 }

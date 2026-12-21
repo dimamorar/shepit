@@ -47,4 +47,21 @@ class PartialRecordingTest {
         assertTrue(PartialRecording.needsHeader(ByteArray(0)))
         assertFalse(PartialRecording.needsHeader("RIFF".toByteArray(Charsets.US_ASCII)))
     }
+
+    // --- Staged files (review finding 10) -----------------------------------------------------------
+
+    @Test
+    fun `recovery removes a dead temporary copy whatever its size`() {
+        assertEquals(StagedRecordings.Recovery.DELETE, StagedRecordings.recovery("a.wav.part", 10_000_000L))
+    }
+
+    @Test
+    fun `recovery applies the too-short rule and keeps a real recording`() {
+        val oneSecond = PartialRecording.HEADER_BYTES + CaptureRules.PCM_BYTES_PER_SECOND
+        assertEquals(StagedRecordings.Recovery.DELETE, StagedRecordings.recovery("a.wav", oneSecond - 2L))
+        assertEquals(StagedRecordings.Recovery.DELETE, StagedRecordings.recovery("a.wav", 0L))
+        assertEquals(StagedRecordings.Recovery.QUEUE, StagedRecordings.recovery("a.wav", oneSecond))
+        // An interrupted recording, claimed with a rename, keeps its .wav name and is queued.
+        assertEquals(StagedRecordings.Recovery.QUEUE, StagedRecordings.recovery("3f2a.wav", 5L * oneSecond))
+    }
 }

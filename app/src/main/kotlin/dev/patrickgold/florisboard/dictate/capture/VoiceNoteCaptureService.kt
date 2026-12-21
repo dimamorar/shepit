@@ -47,19 +47,23 @@ import kotlinx.coroutines.launch
  * The capture service (spec, Module A): a foreground service of type `microphone` with a partial wake lock,
  * so a recording survives a hidden keyboard, an app switch, the lock screen and the screen turning off.
  *
- * It is started only by [CaptureTrampolineActivity], while that activity is in front, which is what lets a
- * microphone foreground service start on Android 14 and later. It calls `startForeground` first thing in
+ * It is started only by [CaptureTrampolineActivity], which stays in front until this service reports that
+ * it is in the foreground ([CaptureCoordinator.onForeground]) or was refused; that is what lets a microphone
+ * foreground service start on Android 14 and later. It calls `startForeground` first thing in
  * [onStartCommand], then asks [CaptureCoordinator] to start the recording, and leaves the foreground as soon
  * as the coordinator's state turns idle.
  *
  * Besides keeping the process allowed to record, it ends a recording that something else ended for the
  * user (spec, edge cases 1 and 4): a call starting, the microphone taken away, and the safety limit just
- * before the wake lock times out. Each of those saves what was captured.
+ * before the wake lock times out. Each of those saves what was captured as a note. Lost audio focus is
+ * reported by upstream's focus listener through [CaptureHooks.onAudioFocusChange].
  */
 class VoiceNoteCaptureService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var wakeLock: PowerManager.WakeLock? = null
+    /** When [wakeLock] was taken; the safety limit counts from here. */
+    private var wakeLockAcquiredAtMs: Long? = null
     private var inForeground = false
     private var stateJob: Job? = null
     private var guardJob: Job? = null
@@ -81,6 +85,7 @@ class VoiceNoteCaptureService : Service() {
             leave()
             return START_NOT_STICKY
         }
+        CaptureCoordinator.onForeground()
         acquireWakeLock()
         if (stateJob == null) {
             if (!CaptureCoordinator.beginRecording(this)) {
@@ -143,11 +148,13 @@ class VoiceNoteCaptureService : Service() {
             setReferenceCounted(false)
             acquire(CaptureRules.WAKE_LOCK_TIMEOUT_MS)
         }
+        wakeLockAcquiredAtMs = SystemClock.elapsedRealtime()
     }
 
     private fun releaseWakeLock() {
         val lock = wakeLock ?: return
         wakeLock = null
+        wakeLockAcquiredAtMs = null
         try {
             if (lock.isHeld) lock.release()
         } catch (e: RuntimeException) {
@@ -182,14 +189,13 @@ class VoiceNoteCaptureService : Service() {
     }
 
     /**
-     * Ends the recording, saving it, when a call starts, when the microphone is taken away, or at the safety
-     * limit. Started once the recorder runs.
+     * Ends the recording, saving it as a note, when a call starts, when the microphone is taken away, or at
+     * the safety limit. Started once the recorder runs.
      */
     private fun guard() {
         if (guardJob != null) return
         val audio = getSystemService(AudioManager::class.java)
         val callAtStart = audio?.let { isCallMode(it.mode) } ?: false
-        val startedAt = SystemClock.elapsedRealtime()
         guardJob = scope.launch {
             while (isActive) {
                 delay(GUARD_TICK_MS)
@@ -200,9 +206,9 @@ class VoiceNoteCaptureService : Service() {
                     CaptureCoordinator.finishForService(this@VoiceNoteCaptureService)
                     break
                 }
-                if (SystemClock.elapsedRealtime() - startedAt >= CaptureRules.RECORDING_LIMIT_MS) {
+                if (CaptureRules.limitReached(wakeLockAcquiredAtMs, SystemClock.elapsedRealtime())) {
                     Log.i(TAG, "Safety limit reached: saving the recording")
-                    CaptureCoordinator.stop(this@VoiceNoteCaptureService)
+                    CaptureCoordinator.finishAtLimit(this@VoiceNoteCaptureService)
                     break
                 }
             }
@@ -210,13 +216,18 @@ class VoiceNoteCaptureService : Service() {
         if (audio != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) watchSilencing(audio)
     }
 
-    /** The system silenced this app's microphone (another app or a call took it): save what was captured. */
+    /**
+     * The system silenced this app's recorder (another app or a call took the microphone): save what was
+     * captured. The callback reports every app's recorders, so only the audio session upstream's recorder
+     * opened for this session counts ([CaptureCoordinator.recorderSessionId]); with that unknown nothing does.
+     */
     private fun watchSilencing(audio: AudioManager) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || recordingCallback != null) return
         val callback = object : AudioManager.AudioRecordingCallback() {
             override fun onRecordingConfigChanged(configs: MutableList<AudioRecordingConfiguration>) {
                 if (CaptureCoordinator.state.value !is CaptureState.Recording) return
-                if (configs.any { it.isClientSilenced }) {
+                val clients = configs.map { CaptureRules.RecorderClient(it.clientAudioSessionId, it.isClientSilenced) }
+                if (CaptureRules.ownRecorderSilenced(CaptureCoordinator.recorderSessionId, clients)) {
                     Log.i(TAG, "The microphone was taken away: saving the recording")
                     CaptureCoordinator.finishForService(this@VoiceNoteCaptureService)
                 }

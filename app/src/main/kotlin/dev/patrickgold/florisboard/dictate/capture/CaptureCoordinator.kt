@@ -10,8 +10,10 @@
 
 package dev.patrickgold.florisboard.dictate.capture
 
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
+import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import android.widget.Toast
@@ -22,7 +24,11 @@ import dev.patrickgold.florisboard.dictate.DictateController
 import dev.patrickgold.florisboard.dictate.capture.recording.CaptureMode
 import dev.patrickgold.florisboard.dictate.capture.recording.CaptureRules
 import dev.patrickgold.florisboard.dictate.capture.recording.CaptureState
+import dev.patrickgold.florisboard.dictate.capture.recording.ForegroundStart
+import dev.patrickgold.florisboard.dictate.capture.recording.KeyboardLaunch
 import dev.patrickgold.florisboard.dictate.capture.recording.PartialRecording
+import dev.patrickgold.florisboard.dictate.capture.recording.StagedRecordings
+import dev.patrickgold.florisboard.editorInstance
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -33,8 +39,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.File
+import java.io.FileOutputStream
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.Executors
 
 /**
  * The one recording coordinator of the capture service (spec, Module A).
@@ -66,6 +74,11 @@ object CaptureCoordinator {
     /** The service's state. `VoiceNoteCaptureService.state` is the same flow. */
     val state: StateFlow<CaptureState> = _state.asStateFlow()
 
+    private val _foregroundStart = MutableStateFlow(ForegroundStart.NONE)
+
+    /** Where the service's start into the foreground stands; the trampoline stays in front until it is decided. */
+    val foregroundStart: StateFlow<ForegroundStart> = _foregroundStart.asStateFlow()
+
     /** The length of the last recording handed on, for the "transcribing" notice. */
     @Volatile var lastRecordingMs: Long? = null
         private set
@@ -73,16 +86,33 @@ object CaptureCoordinator {
     /** Set while the service itself calls upstream's record button, so that call is not redirected again. */
     @Volatile private var serviceDriving = false
 
-    @Volatile private var lastKeyboardLaunchAtMs: Long? = null
+    private val keyboardLaunch = KeyboardLaunch()
 
-    /** The next stop goes to the queue whatever is focused (a call, the lost microphone). */
+    /** The next stop goes to the queue whatever is focused (a call, lost focus, the lost microphone). */
     @Volatile private var forceNoteOnStop = false
+
+    /** The next stop is the safety limit's: it says so in a notice. */
+    @Volatile private var limitOnStop = false
 
     /** The session has asked upstream to record, so ending it early has upstream's start to cancel. */
     @Volatile private var recordingRequested = false
 
+    /** Upstream's recorder opened the microphone during this session; see [CaptureHooks.recorderOpened]. */
+    @Volatile private var recorderOpened = false
+
+    /** The audio session of the recorder upstream opened for this session; 0 when unknown. */
+    @Volatile var recorderSessionId: Int = 0
+        private set
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * Writes the session marker off the main thread, in the order the writes were asked for, so "session
+     * ended" can never land before the "session started" it follows. Each write is still a `commit`.
+     */
+    private val markerWriter = Executors.newSingleThreadExecutor { Thread(it, "ShepitCaptureMarker") }
+
     private var watchJob: Job? = null
     private var startWatchJob: Job? = null
 
@@ -103,7 +133,7 @@ object CaptureCoordinator {
             serviceDriving = serviceDriving,
             state = _state.value,
             nowMs = now(),
-            lastLaunchAtMs = lastKeyboardLaunchAtMs,
+            lastLaunchAtMs = keyboardLaunch.pendingAtMs,
         )
         return when (decision) {
             CaptureRules.KeyboardStart.UPSTREAM -> false
@@ -115,7 +145,7 @@ object CaptureCoordinator {
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                     )
                 }.onFailure { Log.w(TAG, "Cannot open the trampoline; recording as upstream does", it) }.isSuccess
-                if (launched) lastKeyboardLaunchAtMs = now()
+                if (launched) keyboardLaunch.launched(now())
                 launched
             }
         }
@@ -128,26 +158,45 @@ object CaptureCoordinator {
 
     /**
      * Upstream has stopped a recording and is about to transcribe [audioFile] into the field. Returns true
-     * when the recording is the service's and goes to the queue instead; upstream then does nothing more
-     * with it. False leaves upstream's own path untouched: a recording that is not the service's, a resend,
-     * a picked file, or a service recording routed into the focused field.
+     * when the recording is the session's and goes to the queue instead; upstream then does nothing more
+     * with it. False leaves upstream's own path untouched: a recording that is not the session's, a resend,
+     * a picked file, or a session recording routed into the focused field.
+     *
+     * The session is over either way once its recording is handed on, so it ends here, in every state it can
+     * be in: a stop that comes while the session still says [CaptureState.Starting] (upstream already records,
+     * the session has not seen it yet) is routed by the session's mode like any other.
      */
     internal fun onRecordingFinished(context: Context, audioFile: File): Boolean {
-        val session = _state.value as? CaptureState.Recording ?: return false
+        val mode = CaptureRules.sessionMode(_state.value, now()) ?: return false
         // Only a stop: upstream is still in its recording state while it hands the stopped file on. A resend
         // or a picked file comes from another state and is none of the service's business.
-        if (DictateController.state.value !is DictateController.UiState.Recording) return false
-        val forceNote = forceNoteOnStop
-        forceNoteOnStop = false
-        lastRecordingMs = session.elapsedMs(now())
-        val route = CaptureRules.route(session.mode, keyboardOnField(), forceNote)
-        if (route == CaptureRules.StopRoute.FIELD) return false
-
+        val upstream = DictateController.state.value as? DictateController.UiState.Recording ?: return false
         val appContext = context.applicationContext
+        val session = _state.value
+        val forceNote = forceNoteOnStop
+        val limit = limitOnStop
+        val nowMs = now()
+        val elapsedMs = if (upstream.paused) {
+            upstream.accumulatedMs
+        } else {
+            upstream.accumulatedMs + (nowMs - upstream.startedAtMs).coerceAtLeast(0L)
+        }
+        lastRecordingMs = elapsedMs
+        val wallStart = (session as? CaptureState.Recording)?.startedAtWallMillis
+            ?: (System.currentTimeMillis() - elapsedMs)
+        // The field is read only when it could matter, so a note never depends on the keyboard's state.
+        val onField = mode == CaptureMode.FIELD && !forceNote && keyboardOnField(appContext)
+        val route = CaptureRules.route(mode, onField, forceNote)
+        if (route == CaptureRules.StopRoute.FIELD) {
+            // Upstream takes it from here, exactly as for its own keyboard recording.
+            end(appContext)
+            return false
+        }
+
         val staged = stage(appContext, audioFile)
-        // Upstream still shows the recording; nothing is captured any more, so this only ends its state. The
-        // state watch below sees it and ends the session.
+        // Upstream still shows the recording; nothing is captured any more, so this only ends its state.
         DictateController.cancelRecording()
+        end(appContext)
         if (staged == null) {
             CaptureNotifications.notSaved(appContext)
             return true
@@ -158,40 +207,86 @@ object CaptureCoordinator {
             CaptureNotifications.notSaved(appContext)
             return true
         }
-        val capturedAt = Instant.ofEpochMilli(session.startedAtWallMillis)
-        ioScope.launch { enqueueStaged(appContext, staged, capturedAt) }
+        if (limit) CaptureNotifications.limitReached(appContext)
+        ioScope.launch { enqueueStaged(appContext, staged, Instant.ofEpochMilli(wallStart)) }
         return true
     }
 
-    /** The keyboard is shown on a text field right now, so a field-mode recording has somewhere to go. */
-    private fun keyboardOnField(): Boolean =
-        FlorisImeService.windowControllerOrNull()?.isWindowShown?.value == true &&
-            FlorisImeService.currentInputConnection() != null
+    /**
+     * The keyboard is on a text field the user can see right now: the screen is on, the device is unlocked,
+     * and the keyboard is shown with a text editor. See [CaptureRules.keyboardOnField].
+     */
+    private fun keyboardOnField(appContext: Context): Boolean {
+        val check = CaptureRules.FieldCheck(
+            interactive = appContext.getSystemService(PowerManager::class.java)?.isInteractive == true,
+            keyguardLocked = appContext.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked ?: true,
+            keyboardShown = FlorisImeService.windowControllerOrNull()?.isWindowShown?.value == true,
+            inputConnection = FlorisImeService.currentInputConnection() != null,
+            textEditor = runCatching { appContext.editorInstance().value.activeInfo.isRichInputEditor }
+                .getOrDefault(false),
+        )
+        return CaptureRules.keyboardOnField(check)
+    }
+
+    /** Upstream's recorder opened the microphone; see [CaptureHooks.recorderOpened]. */
+    internal fun onRecorderOpened(audioSessionId: Int) {
+        if (!isActive()) return
+        recorderOpened = true
+        recorderSessionId = audioSessionId
+    }
+
+    /**
+     * Audio focus is lost for good while the session records (spec, edge case 1): the recording ends as a
+     * note through the service's finish path. Posted, so upstream's focus callback returns first.
+     */
+    internal fun onFocusLost(context: Context) {
+        val appContext = context.applicationContext
+        scope.launch {
+            Log.i(TAG, "Audio focus lost: saving the recording")
+            finishForService(appContext)
+        }
+    }
 
     // --- The trampoline and the service --------------------------------------------------------------
 
     /**
      * What the trampoline does with [mode]; see [CaptureRules.onTrampoline]. Without the microphone
      * permission a start ends in a short notice; asking for it is the first run's job.
+     *
+     * Returns true when a start is on its way: the trampoline then stays in front until [foregroundStart]
+     * is decided.
      */
-    internal fun onTrampoline(context: Context, mode: CaptureMode, hasMicrophone: Boolean) {
+    internal fun onTrampoline(context: Context, mode: CaptureMode, hasMicrophone: Boolean): Boolean {
+        // Whatever happens now, the keyboard's tap that opened the trampoline has been handled.
+        keyboardLaunch.handled()
         val action = CaptureRules.onTrampoline(_state.value, now(), DictateController.canStartRecording())
         when (action) {
             CaptureRules.TrampolineAction.START -> {
                 if (!hasMicrophone) {
                     toast(context, R.string.shepit_capture_notice_no_microphone)
-                    return
+                    return false
                 }
+                recorderOpened = false
+                recorderSessionId = 0
                 _state.value = CaptureState.Starting(mode, now())
+                _foregroundStart.value = ForegroundStart.PENDING
                 if (!VoiceNoteCaptureService.start(context, mode)) {
-                    end(context)
+                    end(context.applicationContext)
                     toast(context, R.string.shepit_capture_notice_cannot_start)
+                    return false
                 }
+                return true
             }
             CaptureRules.TrampolineAction.STOP -> stop(context)
             CaptureRules.TrampolineAction.IGNORE -> Unit
             CaptureRules.TrampolineAction.BUSY -> toast(context, R.string.shepit_capture_notice_busy)
         }
+        return false
+    }
+
+    /** The service is in the foreground with the microphone type. */
+    internal fun onForeground() {
+        if (_foregroundStart.value == ForegroundStart.PENDING) _foregroundStart.value = ForegroundStart.FOREGROUND
     }
 
     /**
@@ -226,22 +321,26 @@ object CaptureCoordinator {
         return true
     }
 
-    /** Stops the running recording and saves it: into the field or the queue, as [CaptureRules.route] says. */
-    fun stop(context: Context, forceNote: Boolean = false) {
+    /**
+     * Stops the session's recording and saves it: into the field or the queue, as [CaptureRules.route]
+     * says. A session that is still starting with nothing captured yet is cancelled: there is nothing to save.
+     */
+    fun stop(context: Context, forceNote: Boolean = false) = stopSession(context, forceNote, limit = false)
+
+    private fun stopSession(context: Context, forceNote: Boolean, limit: Boolean) {
         val appContext = context.applicationContext
-        when (_state.value) {
-            is CaptureState.Recording -> {
-                if (DictateController.state.value is DictateController.UiState.Recording) {
-                    forceNoteOnStop = forceNote
-                    // Upstream's own stop: the record button's tap while recording.
-                    DictateController.onMicClick(appContext, DictateController.OutputTarget.IME)
-                } else {
-                    end(appContext)
-                }
-            }
-            // Nothing captured yet: there is nothing to save.
-            is CaptureState.Starting -> cancel(appContext)
-            CaptureState.Idle -> Unit
+        val session = _state.value
+        if (session == CaptureState.Idle) return
+        if (DictateController.state.value is DictateController.UiState.Recording) {
+            forceNoteOnStop = forceNote
+            limitOnStop = limit
+            // Upstream's own stop: the record button's tap while recording. Its transcribe() hands the file
+            // to onRecordingFinished, whatever state the session is in.
+            DictateController.onMicClick(appContext, DictateController.OutputTarget.IME)
+        } else if (session is CaptureState.Recording) {
+            end(appContext)
+        } else {
+            cancel(appContext)
         }
     }
 
@@ -267,29 +366,41 @@ object CaptureCoordinator {
                     if (current is CaptureState.Idle) return@collect
                     val wall = (current as? CaptureState.Recording)?.startedAtWallMillis
                         ?: (System.currentTimeMillis() - (now() - ui.startedAtMs) - ui.accumulatedMs)
-                    if (current is CaptureState.Starting) {
-                        CaptureSettings.get(appContext).sessionMarker = CaptureSettings.SessionMarker(wall, mode)
-                    }
+                    if (current is CaptureState.Starting) writeMarker(appContext, CaptureSettings.SessionMarker(wall, mode))
                     _state.value = CaptureState.Recording(mode, ui.startedAtMs, ui.accumulatedMs, ui.paused, wall)
                 } else if (current is CaptureState.Recording) {
                     end(appContext)
                 }
             }
         }
-        // A start that never reaches a running recorder (the microphone failed, the start was cancelled)
-        // ends the session instead of leaving it starting.
+        // Until upstream has left its start phase: a start that never reaches a running recorder (the
+        // microphone failed, the start was cancelled) ends the session instead of leaving it starting.
         startWatchJob?.cancel()
         startWatchJob = scope.launch {
             while (true) {
-                delay(250L)
+                delay(START_POLL_MS)
                 val current = _state.value as? CaptureState.Starting ?: break
-                val gaveUp = DictateController.canStartRecording() &&
-                    DictateController.state.value !is DictateController.UiState.Recording
-                if (gaveUp || CaptureRules.startExpired(current, now())) {
-                    if (!gaveUp) DictateController.cancelRecording()
-                    end(appContext)
-                    toast(appContext, R.string.shepit_capture_notice_cannot_start)
-                    break
+                val canStart = DictateController.canStartRecording()
+                val check = CaptureRules.checkStart(
+                    upstreamRecording = DictateController.state.value is DictateController.UiState.Recording,
+                    upstreamCanStart = canStart,
+                    recorderOpened = recorderOpened,
+                    expired = CaptureRules.startExpired(current, now()),
+                )
+                when (check) {
+                    CaptureRules.StartCheck.WAIT -> continue
+                    // The state watch above takes the session from here.
+                    CaptureRules.StartCheck.RECORDING -> break
+                    CaptureRules.StartCheck.ENDED -> {
+                        end(appContext)
+                        break
+                    }
+                    CaptureRules.StartCheck.GAVE_UP, CaptureRules.StartCheck.EXPIRED -> {
+                        if (!canStart) DictateController.cancelRecording()
+                        end(appContext)
+                        toast(appContext, R.string.shepit_capture_notice_cannot_start)
+                        break
+                    }
                 }
             }
         }
@@ -298,14 +409,26 @@ object CaptureCoordinator {
     /** Ends the session; the service sees [state] turn idle and leaves the foreground. */
     private fun end(appContext: Context) {
         forceNoteOnStop = false
+        limitOnStop = false
         recordingRequested = false
+        recorderOpened = false
+        recorderSessionId = 0
         _state.value = CaptureState.Idle
-        CaptureSettings.get(appContext).sessionMarker = null
+        _foregroundStart.value = ForegroundStart.NONE
+        writeMarker(appContext, null)
         startWatchJob?.cancel()
         startWatchJob = null
         val job = watchJob
         watchJob = null
         job?.cancel()
+    }
+
+    private fun writeMarker(appContext: Context, marker: CaptureSettings.SessionMarker?) {
+        val settings = CaptureSettings.get(appContext)
+        markerWriter.execute {
+            runCatching { settings.sessionMarker = marker }
+                .onFailure { Log.w(TAG, "Cannot write the session marker", it) }
+        }
     }
 
     // --- Handing a recording to the queue ------------------------------------------------------------
@@ -314,13 +437,28 @@ object CaptureCoordinator {
 
     /**
      * Moves the finished recording out of upstream's cache file, which the next recording overwrites, into
-     * the staging folder. A rename; a copy only when the two are on different storage.
+     * the staging folder. A rename, which is atomic; a copy only when the two are on different storage,
+     * through a [StagedRecordings.TEMP_SUFFIX] file that is renamed once it is complete and removed if the
+     * copy fails, so the folder never holds a short recording that looks finished.
      */
-    private fun stage(appContext: Context, audioFile: File): File? = runCatching {
+    internal fun stage(appContext: Context, audioFile: File): File? = runCatching {
         val dir = stagingDir(appContext).apply { mkdirs() }
         val target = File(dir, "${UUID.randomUUID()}.wav")
         if (!audioFile.renameTo(target)) {
-            audioFile.copyTo(target, overwrite = true)
+            val temp = File(dir, target.name + StagedRecordings.TEMP_SUFFIX)
+            try {
+                audioFile.inputStream().use { input ->
+                    FileOutputStream(temp).use { out ->
+                        input.copyTo(out)
+                        out.flush()
+                        out.fd.sync()
+                    }
+                }
+                check(temp.renameTo(target)) { "Cannot finish staging the recording" }
+            } catch (e: Throwable) {
+                temp.delete()
+                throw e
+            }
             audioFile.delete()
         }
         target.takeIf { it.isFile && it.length() > 0L }
@@ -343,10 +481,19 @@ object CaptureCoordinator {
 
     /** The service could not enter the foreground: the session ends with a short notice. */
     internal fun startRefused(context: Context) {
+        if (_foregroundStart.value == ForegroundStart.PENDING) _foregroundStart.value = ForegroundStart.REFUSED
         cancel(context)
         toast(context, R.string.shepit_capture_notice_cannot_start)
     }
 
-    /** Used by the service when it has to end a recording itself; see [stop]. */
-    internal fun finishForService(context: Context) = stop(context, forceNote = true)
+    /**
+     * Used by the service when something other than the user ends the recording (a call, lost focus, the
+     * microphone taken away, the service taken down): the recording is saved as a note whatever is focused.
+     */
+    internal fun finishForService(context: Context) = stopSession(context, forceNote = true, limit = false)
+
+    /** The safety limit: saved as a note, with a notice that it was capped (spec, edge case 4). */
+    internal fun finishAtLimit(context: Context) = stopSession(context, forceNote = true, limit = true)
+
+    private const val START_POLL_MS = 250L
 }

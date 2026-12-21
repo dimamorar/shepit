@@ -30,7 +30,10 @@ import dev.patrickgold.florisboard.dictate.capture.recording.CaptureNotices
 import dev.patrickgold.florisboard.dictate.capture.recording.CaptureText
 import dev.patrickgold.florisboard.dictate.capture.recording.NoticeAction
 import dev.patrickgold.florisboard.dictate.capture.recording.NoticeKind
+import dev.patrickgold.florisboard.dictate.capture.recording.NoticeSlot
 import dev.patrickgold.florisboard.dictate.capture.recording.NoticeSpec
+import dev.patrickgold.florisboard.dictate.capture.recording.NoticeTarget
+import dev.patrickgold.florisboard.dictate.capture.ui.notes.VoiceNotesRoutes
 import dev.patrickgold.florisboard.dictate.capture.ui.theme.ShepitPalette
 
 /**
@@ -48,16 +51,34 @@ object CaptureNotifications {
     /** The capture service's foreground notification. */
     const val ID_RECORDING = 0x5E01
 
-    /** Transcribing, waiting for the network, folder unavailable: one at a time, updated in place. */
+    /** Transcribing and waiting for the network: one at a time, updated in place. */
     const val ID_STATUS = 0x5E02
 
     /** "Saved" and "not saved", which remove themselves. */
     const val ID_RESULT = 0x5E03
 
+    /**
+     * Folder unavailable, apart from [ID_STATUS]: it appears as a new notification, so it sounds once when
+     * it appears, and its updates in place stay quiet.
+     */
+    const val ID_ATTENTION = 0x5E04
+
+    /** A recording the safety limit ended and saved. */
+    const val ID_LIMIT = 0x5E05
+
     private const val REQUEST_SAVE = 1
     private const val REQUEST_CANCEL = 2
     private const val REQUEST_RETRY = 3
-    private const val REQUEST_FOLDER = 4
+    private const val REQUEST_SECTION = 4
+    private const val REQUEST_QUEUE = 5
+
+    fun id(slot: NoticeSlot): Int = when (slot) {
+        NoticeSlot.RECORDING -> ID_RECORDING
+        NoticeSlot.STATUS -> ID_STATUS
+        NoticeSlot.ATTENTION -> ID_ATTENTION
+        NoticeSlot.RESULT -> ID_RESULT
+        NoticeSlot.LIMIT -> ID_LIMIT
+    }
 
     fun channelId(channel: CaptureChannel): String = when (channel) {
         CaptureChannel.RECORDING -> CHANNEL_RECORDING
@@ -134,14 +155,21 @@ object CaptureNotifications {
                 title = context.getString(R.string.shepit_capture_not_saved_title)
                 text = context.getString(R.string.shepit_capture_not_saved_text)
             }
+            NoticeKind.LIMIT_REACHED -> {
+                title = context.getString(R.string.shepit_capture_limit_title)
+                text = context.getString(R.string.shepit_capture_limit_text)
+            }
         }
         val builder = NotificationCompat.Builder(context, channelId(spec.channel))
             .setSmallIcon(if (spec.kind == NoticeKind.RECORDING) R.drawable.shepit_mark_recording_mono else R.drawable.shepit_mark_mono)
             .setColor(ShepitPalette.Light.accent.toInt())
             .setContentTitle(title)
             .setOngoing(spec.ongoing)
+            // An update in place never alerts again. "Folder unavailable" still sounds when it appears: it has
+            // a slot of its own, so it appears as a new notification (CaptureNotices.statusUpdate).
             .setOnlyAlertOnce(true)
-            .setShowWhen(spec.chronometerBaseMs != null)
+            // The system timestamp on every notice; the recording shows its chronometer there instead.
+            .setShowWhen(CaptureNotices.showsTime(spec) || spec.chronometerBaseMs != null)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setCategory(
                 when (spec.kind) {
@@ -163,7 +191,9 @@ object CaptureNotifications {
         if (spec.kind == NoticeKind.RECORDING) {
             builder.setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         }
-        if (spec.kind == NoticeKind.FOLDER_UNAVAILABLE) builder.setContentIntent(folderSettingsIntent(context))
+        spec.opens?.let { builder.setContentIntent(openIntent(context, it)) }
+        // The limit notice is done with once it has been opened; the status notices follow the queue.
+        if (spec.kind == NoticeKind.LIMIT_REACHED) builder.setAutoCancel(true)
         for (action in spec.actions) {
             val (label, intent) = when (action) {
                 NoticeAction.SAVE -> R.string.shepit_capture_action_save to
@@ -172,29 +202,32 @@ object CaptureNotifications {
                     CaptureActionReceiver.pendingIntent(context, CaptureActionReceiver.ACTION_CANCEL, REQUEST_CANCEL)
                 NoticeAction.RETRY -> R.string.shepit_capture_action_retry to
                     CaptureActionReceiver.pendingIntent(context, CaptureActionReceiver.ACTION_RETRY, REQUEST_RETRY)
-                NoticeAction.CHOOSE_FOLDER -> R.string.shepit_capture_action_choose_folder to folderSettingsIntent(context)
+                NoticeAction.CHOOSE_FOLDER -> R.string.shepit_capture_action_choose_folder to
+                    openIntent(context, NoticeTarget.SECTION)
             }
             builder.addAction(0, context.getString(label), intent)
         }
         return builder.build()
     }
 
-    /** Posts [spec] under [id], or nothing when notifications are not allowed. */
-    fun post(context: Context, id: Int, spec: NoticeSpec) {
+    /** Posts [spec] in its slot, or nothing when notifications are not allowed. */
+    fun post(context: Context, spec: NoticeSpec) {
         if (!canPost(context)) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        runCatching { manager.notify(id, build(context, spec)) }
+        runCatching { manager.notify(id(CaptureNotices.slot(spec.kind)), build(context, spec)) }
     }
 
-    fun cancel(context: Context, id: Int) {
-        context.getSystemService(NotificationManager::class.java)?.cancel(id)
+    fun cancel(context: Context, slot: NoticeSlot) {
+        runCatching { context.getSystemService(NotificationManager::class.java)?.cancel(id(slot)) }
     }
 
     /** "Recording not saved": under a second, or no words in it. */
-    fun notSaved(context: Context) = post(context.applicationContext, ID_RESULT, CaptureNotices.notSaved())
+    fun notSaved(context: Context) = post(context.applicationContext, CaptureNotices.notSaved())
 
-    fun saved(context: Context, fileName: String) =
-        post(context.applicationContext, ID_RESULT, CaptureNotices.saved(fileName))
+    fun saved(context: Context, fileName: String) = post(context.applicationContext, CaptureNotices.saved(fileName))
+
+    /** The safety limit ended a recording and saved it (spec, edge case 4). */
+    fun limitReached(context: Context) = post(context.applicationContext, CaptureNotices.limitReached())
 
     private fun canPost(context: Context): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
@@ -208,27 +241,39 @@ object CaptureNotifications {
         return CaptureText.folderLabel(id)
     }
 
-    /** Opens the folder setting; see [CaptureLinks.FOLDER_SETTINGS_ROUTE]. */
-    private fun folderSettingsIntent(context: Context): PendingIntent = PendingIntent.getActivity(
+    /** Opens [target] in the settings app; see [CaptureLinks]. */
+    private fun openIntent(context: Context, target: NoticeTarget): PendingIntent = PendingIntent.getActivity(
         context,
-        REQUEST_FOLDER,
-        CaptureLinks.folderSettings(context),
+        when (target) {
+            NoticeTarget.SECTION -> REQUEST_SECTION
+            NoticeTarget.QUEUE -> REQUEST_QUEUE
+        },
+        CaptureLinks.open(context, target),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 }
 
-/** Deep links into the settings app. */
+/** Deep links into the settings app, to the Voice notes section (`shepit-cf8.6`). */
 object CaptureLinks {
 
-    /**
-     * Where "Choose folder" leads. The Voice notes section (Beads `shepit-cf8.6`) is being built in parallel;
-     * until its route exists this opens upstream's dictation recording settings, where the background
-     * recording switch is. SWITCH HERE to the Voice notes section's folder route once it is in `main`.
-     */
-    const val FOLDER_SETTINGS_ROUTE = "settings/dictate/recording"
+    /** Where "Choose folder" and "folder unavailable" lead: the Voice notes section, with the folder card. */
+    const val FOLDER_SETTINGS_ROUTE = VoiceNotesRoutes.SECTION_DEEP_LINK
 
-    fun folderSettings(context: Context): Intent =
-        Intent(Intent.ACTION_VIEW, Uri.parse("ui://florisboard/$FOLDER_SETTINGS_ROUTE"))
+    /** Where the queue's notices lead: the queue screen. */
+    const val QUEUE_ROUTE = VoiceNotesRoutes.QUEUE_DEEP_LINK
+
+    fun open(context: Context, target: NoticeTarget): Intent = deepLink(
+        context,
+        when (target) {
+            NoticeTarget.SECTION -> FOLDER_SETTINGS_ROUTE
+            NoticeTarget.QUEUE -> QUEUE_ROUTE
+        },
+    )
+
+    fun folderSettings(context: Context): Intent = deepLink(context, FOLDER_SETTINGS_ROUTE)
+
+    private fun deepLink(context: Context, link: String): Intent =
+        Intent(Intent.ACTION_VIEW, Uri.parse(link))
             // BROWSABLE: FlorisAppActivity routes a VIEW intent to its deep links only with this category.
             .addCategory(Intent.CATEGORY_BROWSABLE)
             .setPackage(context.packageName)

@@ -305,13 +305,16 @@
             android:exported="false"/>
 
         <!-- Shepit: background recording (shepit-cf8.2). The trampoline is the one start path of the capture
-             service: a microphone foreground service may start only while the app is in front. It finishes in
-             onCreate, in a throwaway task of its own (taskAffinity=""), so it never shows, keeps no focus and
-             leaves nothing in Recents. shortService is only the fallback that meets startForegroundService's
-             contract when the microphone start is refused, so the system does not crash the app for it. -->
+             service: a microphone foreground service may start only while the app is in front. It stays in
+             front, transparent, until the service is in the foreground (three seconds at most), then finishes,
+             in a throwaway task of its own (taskAffinity=""), so it never shows, keeps no focus afterwards and
+             leaves nothing in Recents. configChanges: a rotation of the lock screen while it waits does not
+             re-create it. shortService is only the fallback that meets startForegroundService's contract when
+             the microphone start is refused, so the system does not crash the app for it. -->
         <activity
             android:name="dev.patrickgold.florisboard.dictate.capture.CaptureTrampolineActivity"
             android:theme="@style/FlorisAppTheme.Transparent"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|locale|layoutDirection|fontScale"
             android:taskAffinity=""
             android:excludeFromRecents="true"
             android:noHistory="true"

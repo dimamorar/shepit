@@ -25,16 +25,31 @@ object CaptureRules {
 
     /**
      * A second tap on the keyboard's record button inside this window, while its first tap is still on its
-     * way through the trampoline, is swallowed rather than taken for a second start.
+     * way through the trampoline, is swallowed rather than taken for a second start. Once the trampoline has
+     * handled the first tap the window closes ([KeyboardLaunch]), so a retry after a refused start works.
      */
     const val KEYBOARD_DEBOUNCE_MS = 2_000L
+
+    /**
+     * How long the trampoline stays in front waiting for the service to report that it is in the foreground
+     * (or that it was refused). Android 14 and later check the "while in use" microphone condition when
+     * `startForeground` runs, so the trampoline must still be in front then. On a phone that is not starved
+     * the report takes well under half a second (service creation plus one main-thread message); three
+     * seconds covers a cold service on a slow, busy phone, and is short enough that a start that hangs
+     * leaves the transparent window up only briefly. The platform itself allows up to ten seconds between
+     * `startForegroundService` and `startForeground`; a report that comes later than this is refused at worst,
+     * and the start then ends with a short notice instead of a crash.
+     */
+    const val TRAMPOLINE_WAIT_MS = 3_000L
 
     /** The partial wake lock's own timeout: the safety net if every other stop path failed (spec, Module A). */
     const val WAKE_LOCK_TIMEOUT_MS = 60L * 60L * 1000L
 
     /**
-     * A recording still running this long after it started is stopped and saved, half a minute before the
-     * wake lock runs out, so the timeout ends a recording by saving it and never by dropping it.
+     * A recording still running this long after the wake lock was taken is stopped and saved as a note,
+     * half a minute before the wake lock runs out, so the timeout ends a recording by saving it and never by
+     * dropping it. Spec, edge case 4: of "split into chunks" and "cap with an automatic save and a notice",
+     * this is the cap. The queue sends the whole file, as upstream does for a long keyboard recording.
      */
     const val RECORDING_LIMIT_MS = WAKE_LOCK_TIMEOUT_MS - 30_000L
 
@@ -50,6 +65,57 @@ object CaptureRules {
 
     fun startExpired(state: CaptureState.Starting, nowMs: Long): Boolean =
         nowMs - state.requestedAtMs >= START_TIMEOUT_MS
+
+    /**
+     * The mode a stop of upstream's running recording is routed by, or null when that recording is not the
+     * session's. A session owns the recording while it is starting as well as while it records: the session
+     * learns that upstream records a moment after upstream does, and a stop in between is still its own.
+     */
+    fun sessionMode(state: CaptureState, nowMs: Long): CaptureMode? = when (state) {
+        CaptureState.Idle -> null
+        is CaptureState.Starting -> state.mode.takeIf { isActive(state, nowMs) }
+        is CaptureState.Recording -> state.mode
+    }
+
+    /** Where a start stands while the session is [CaptureState.Starting]. */
+    enum class StartCheck {
+        /** Upstream is still opening the microphone. */
+        WAIT,
+
+        /** Upstream records: the session follows its state from here; the start check is done. */
+        RECORDING,
+
+        /** Upstream recorded and has already been stopped or cancelled: the session ends without an error. */
+        ENDED,
+
+        /** Upstream gave up before its recorder ran (no microphone, a failed start): a short error. */
+        GAVE_UP,
+
+        /** Upstream is still starting after [START_TIMEOUT_MS]: its start is cancelled, with a short error. */
+        EXPIRED,
+    }
+
+    /**
+     * - [upstreamRecording]: upstream's state is a recording.
+     * - [upstreamCanStart]: upstream's `canStartRecording()`, true once its start job is over and nothing runs.
+     * - [recorderOpened]: upstream's recorder opened the microphone during this session.
+     * - [expired]: [startExpired].
+     */
+    fun checkStart(
+        upstreamRecording: Boolean,
+        upstreamCanStart: Boolean,
+        recorderOpened: Boolean,
+        expired: Boolean,
+    ): StartCheck = when {
+        upstreamRecording -> StartCheck.RECORDING
+        upstreamCanStart && recorderOpened -> StartCheck.ENDED
+        upstreamCanStart -> StartCheck.GAVE_UP
+        expired -> StartCheck.EXPIRED
+        else -> StartCheck.WAIT
+    }
+
+    /** Whether the trampoline may finish: the service is not still on its way into the foreground. */
+    fun trampolineMayFinish(start: ForegroundStart): Boolean = start != ForegroundStart.PENDING
 
     /** What the trampoline does when it is opened. */
     enum class TrampolineAction {
@@ -95,6 +161,7 @@ object CaptureRules {
      *   into the background, each of those would keep the microphone open after the keyboard closes, so
      *   with instant recording on the keyboard keeps upstream's behaviour.
      * - [serviceDriving]: the call is the capture service starting its own recording through upstream.
+     * - [lastLaunchAtMs]: [KeyboardLaunch.pendingAtMs], a launch the trampoline has not handled yet.
      */
     fun onKeyboardStart(
         settingOn: Boolean,
@@ -120,9 +187,34 @@ object CaptureRules {
     }
 
     /**
-     * [keyboardOnField]: the keyboard is shown on a text field at the moment of the stop. [forceNote]: the
-     * recording was ended by something other than the user (a call, the lost microphone), so it is queued
-     * whatever is focused (spec, edge case 1).
+     * What the phone says at the moment of a stop, read by the Android layer. Each one can be stale on its
+     * own while the screen turns off or the keyguard comes up, so a field-mode recording goes into the field
+     * only when all of them agree that the user is looking at it.
+     */
+    data class FieldCheck(
+        /** `PowerManager.isInteractive`: the screen is on. */
+        val interactive: Boolean,
+        /** `KeyguardManager.isKeyguardLocked`: the lock screen is showing, secure or not. */
+        val keyguardLocked: Boolean,
+        /** The keyboard's window is shown. */
+        val keyboardShown: Boolean,
+        /** The keyboard has an input connection. */
+        val inputConnection: Boolean,
+        /**
+         * The connection is a text editor, not a raw key-event view (`TYPE_NULL`). Password fields count:
+         * upstream dictates into them too, it only keeps them out of its history.
+         */
+        val textEditor: Boolean,
+    )
+
+    /** Whether the keyboard is on a text field the user can see. */
+    fun keyboardOnField(check: FieldCheck): Boolean =
+        check.interactive && !check.keyguardLocked && check.keyboardShown && check.inputConnection && check.textEditor
+
+    /**
+     * [keyboardOnField]: see [FieldCheck]. [forceNote]: the recording was ended by something other than the
+     * user (a call, lost audio focus, the lost microphone, the safety limit), so it is queued whatever is
+     * focused (spec, edge cases 1 and 4).
      */
     fun route(mode: CaptureMode, keyboardOnField: Boolean, forceNote: Boolean): StopRoute = when {
         forceNote -> StopRoute.NOTE
@@ -139,4 +231,46 @@ object CaptureRules {
      * by that same call; [callAtStart] and [callNow] say whether the audio mode was a call mode.
      */
     fun isCallInterruption(callAtStart: Boolean, callNow: Boolean): Boolean = callNow && !callAtStart
+
+    /**
+     * Whether audio focus changing ends the session's recording as a note (spec, edge case 1). Only a
+     * permanent loss does: upstream pauses on it, and a paused background recording would hold the service
+     * and the wake lock with nothing to resume it. A transient loss is left to upstream, which ignores it
+     * and keeps recording.
+     */
+    fun endsOnFocusChange(ownsDictation: Boolean, permanentLoss: Boolean): Boolean = ownsDictation && permanentLoss
+
+    /** Whether the safety limit is reached, counted from when the wake lock was taken. */
+    fun limitReached(wakeLockAcquiredAtMs: Long?, nowMs: Long): Boolean =
+        wakeLockAcquiredAtMs != null && nowMs - wakeLockAcquiredAtMs >= RECORDING_LIMIT_MS
+
+    /** One recording client as `AudioRecordingConfiguration` reports it. */
+    data class RecorderClient(val audioSessionId: Int, val silenced: Boolean)
+
+    /**
+     * Whether the system silenced this app's own recorder, the one with [ownSessionId]. The callback reports
+     * every app's recorders; another app's silenced recorder is none of this recording's business. An
+     * unknown session id (0) matches nothing.
+     */
+    fun ownRecorderSilenced(ownSessionId: Int, clients: List<RecorderClient>): Boolean =
+        ownSessionId != 0 && clients.any { it.audioSessionId == ownSessionId && it.silenced }
+}
+
+/**
+ * The keyboard's launch of the trampoline that the trampoline has not handled yet. A second tap inside
+ * [CaptureRules.KEYBOARD_DEBOUNCE_MS] of it is swallowed; once the trampoline has run, whatever it decided,
+ * the next tap is a new request, so a retry after a refused start is not swallowed.
+ */
+class KeyboardLaunch {
+    /** The `elapsedRealtime` of the launch still on its way, or null. */
+    @Volatile var pendingAtMs: Long? = null
+        private set
+
+    fun launched(nowMs: Long) {
+        pendingAtMs = nowMs
+    }
+
+    fun handled() {
+        pendingAtMs = null
+    }
 }

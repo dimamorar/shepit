@@ -48,6 +48,10 @@
     <string name="shepit_capture_not_saved_title">Recording not saved</string>
     <string name="shepit_capture_not_saved_text">It was under a second or had no words</string>
 
+    <!-- Safety limit -->
+    <string name="shepit_capture_limit_title">Recording stopped at the time limit</string>
+    <string name="shepit_capture_limit_text">It was saved as a note and will be transcribed</string>
+
     <!-- Short notices -->
     <string name="shepit_capture_notice_busy">Another recording is running</string>
     <string name="shepit_capture_notice_cannot_start">Could not start recording</string>
@@ -55,6 +59,6 @@
 
     <!-- Setting -->
     <string name="shepit_capture_setting_title">Background recording</string>
-    <string name="shepit_capture_setting_summary">Keeps recording when the keyboard hides or the screen turns off. Stop it from the keyboard or the notification.</string>
-    <string name="shepit_capture_setting_limits">Push-to-talk and instant recording keep recording only while the keyboard is open.</string>
+    <string name="shepit_capture_setting_summary">Keeps going when the keyboard hides or the screen turns off</string>
+    <string name="shepit_capture_setting_limits">In the background there is no live preview and no long-form segments: the text comes after the stop. Push-to-talk and instant recording stop when the keyboard closes.</string>
 </resources>

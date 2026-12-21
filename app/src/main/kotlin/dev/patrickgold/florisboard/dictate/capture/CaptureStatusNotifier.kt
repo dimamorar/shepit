@@ -26,6 +26,7 @@ import dev.patrickgold.florisboard.dictate.capture.recording.SavedNote
 import dev.patrickgold.florisboard.dictate.capture.recording.ShepitStatus
 import dev.patrickgold.florisboard.dictate.capture.recording.ShepitStatusMapper
 import dev.patrickgold.florisboard.dictate.capture.ui.theme.ShepitState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -38,20 +39,25 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Publishes [status], the one [ShepitStatus] every surface shows, and keeps the queue's notifications in
- * step with it: transcribing, waiting for the network and folder unavailable in one notification updated in
- * place, and "saved" or "not saved" as notices that remove themselves.
+ * step with it: transcribing and waiting for the network in one notification updated in place, folder
+ * unavailable in its own (so it sounds once when it appears), and "saved" or "not saved" as notices that
+ * remove themselves.
  *
- * Started once per process from [VoiceNotes.onAppStart]. With an empty queue and nothing recording it shows
- * nothing, so it posts nothing unless voice notes are in use.
+ * Started once per process from [VoiceNotes.onAppStart]. The start only launches a coroutine: the queue's
+ * database, the folder grant (a binder call) and the network are all read off the main thread. With an
+ * empty queue and nothing recording it posts nothing. One bad emission is logged and skipped, and a flow
+ * that fails is collected again after a pause, so the status never goes stale for the rest of the process.
  */
 object CaptureStatusNotifier {
 
     private const val TAG = "ShepitCapture"
+    private const val RESTART_DELAY_MS = 5_000L
 
     private val _status = MutableStateFlow(ShepitStatus(ShepitState.READY))
 
@@ -59,68 +65,85 @@ object CaptureStatusNotifier {
     val status: StateFlow<ShepitStatus> = _status.asStateFlow()
 
     private val started = AtomicBoolean(false)
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /** Bumped to re-evaluate the status when time alone changes it: "saved" running out. */
     private val tick = MutableStateFlow(0)
 
+    // Kept across restarts of the collection, so a restart neither repeats a "saved" notice nor re-posts
+    // a status notice that is already showing.
+    private var knownDone: Set<Long>? = null
+    private var lastSaved: SavedNote? = null
+    private var lastStatusSpec: NoticeSpec? = null
+
     fun start(context: Context) {
         if (!started.compareAndSet(false, true)) return
         val appContext = context.applicationContext
-        val settings = VoiceNotes.settings(appContext)
-        var knownDone: Set<Long>? = null
-        var lastSaved: SavedNote? = null
-        var lastStatusSpec: NoticeSpec? = null
         scope.launch {
-            try {
-                combine(
-                    VoiceNotes.observeQueue(appContext),
-                    CaptureCoordinator.state,
-                    networkAvailable(appContext).distinctUntilChanged(),
-                    settings.observeFolder(),
-                    tick,
-                ) { queue, capture, network, _, _ ->
-                    Snapshot(queue, capture, network, settings.hasFolderAccess())
-                }.collect { snap ->
-                    val diff = QueueEvents.diff(knownDone, snap.queue)
-                    knownDone = diff.knownDone
-                    for (event in diff.events) {
-                        when (event) {
-                            is QueueEvent.Saved -> {
-                                lastSaved = SavedNote(event.fileName, SystemClock.elapsedRealtime())
-                                CaptureNotifications.saved(appContext, event.fileName)
-                                scope.launch {
-                                    delay(ShepitStatusMapper.SAVED_SHOWN_MS)
-                                    tick.value++
-                                }
-                            }
-                            QueueEvent.NothingSaid -> CaptureNotifications.notSaved(appContext)
-                        }
-                    }
-                    val status = ShepitStatusMapper.map(
-                        capture = snap.capture,
-                        queue = snap.queue,
-                        networkAvailable = snap.network,
-                        folderAvailable = snap.folder,
-                        lastSaved = lastSaved,
-                        nowMs = SystemClock.elapsedRealtime(),
-                    )
-                    _status.value = status
-                    val spec = CaptureNotices.status(status, CaptureCoordinator.lastRecordingMs)
-                    if (spec != lastStatusSpec) {
-                        lastStatusSpec = spec
-                        if (spec == null) {
-                            CaptureNotifications.cancel(appContext, CaptureNotifications.ID_STATUS)
-                        } else {
-                            CaptureNotifications.post(appContext, CaptureNotifications.ID_STATUS, spec)
-                        }
-                    }
+            while (isActive) {
+                try {
+                    collectStatus(appContext)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "The status of voice notes stopped updating; starting it again", e)
                 }
-            } catch (e: Exception) {
-                Log.w(TAG, "The status of voice notes stopped updating", e)
-                started.set(false)
+                delay(RESTART_DELAY_MS)
             }
         }
+    }
+
+    private suspend fun collectStatus(appContext: Context) {
+        val settings = VoiceNotes.settings(appContext)
+        combine(
+            VoiceNotes.observeQueue(appContext),
+            CaptureCoordinator.state,
+            networkAvailable(appContext).distinctUntilChanged(),
+            settings.observeFolder(),
+            tick,
+        ) { queue, capture, network, _, _ ->
+            Snapshot(queue, capture, network, runCatching { settings.hasFolderAccess() }.getOrDefault(true))
+        }.collect { snap ->
+            try {
+                onSnapshot(appContext, snap)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Skipping a status update that failed", e)
+            }
+        }
+    }
+
+    private fun onSnapshot(appContext: Context, snap: Snapshot) {
+        val diff = QueueEvents.diff(knownDone, snap.queue)
+        knownDone = diff.knownDone
+        for (event in diff.events) {
+            when (event) {
+                is QueueEvent.Saved -> {
+                    lastSaved = SavedNote(event.fileName, SystemClock.elapsedRealtime())
+                    CaptureNotifications.saved(appContext, event.fileName)
+                    scope.launch {
+                        delay(ShepitStatusMapper.SAVED_SHOWN_MS)
+                        tick.value++
+                    }
+                }
+                QueueEvent.NothingSaid -> CaptureNotifications.notSaved(appContext)
+            }
+        }
+        val status = ShepitStatusMapper.map(
+            capture = snap.capture,
+            queue = snap.queue,
+            networkAvailable = snap.network,
+            folderAvailable = snap.folder,
+            lastSaved = lastSaved,
+            nowMs = SystemClock.elapsedRealtime(),
+        )
+        _status.value = status
+        val spec = CaptureNotices.status(status, CaptureCoordinator.lastRecordingMs)
+        val update = CaptureNotices.statusUpdate(lastStatusSpec, spec) ?: return
+        lastStatusSpec = spec
+        update.cancel?.let { CaptureNotifications.cancel(appContext, it) }
+        update.post?.let { CaptureNotifications.post(appContext, it) }
     }
 
     private class Snapshot(

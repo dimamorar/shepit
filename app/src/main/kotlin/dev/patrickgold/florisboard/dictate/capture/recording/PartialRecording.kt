@@ -59,3 +59,29 @@ object PartialRecording {
             firstBytes[2] == 'F'.code.toByte() && firstBytes[3] == 'F'.code.toByte())
     }
 }
+
+/**
+ * The staging folder between upstream's recorder and the queue (`filesDir/shepit_capture/`). A recording is
+ * moved there with a rename; only when a rename is impossible is it copied, into a [TEMP_SUFFIX] file that is
+ * renamed once complete. So a crash in the middle of a copy leaves a temporary file, never a short `.wav`
+ * that looks finished.
+ */
+object StagedRecordings {
+
+    const val TEMP_SUFFIX = ".part"
+
+    enum class Recovery {
+        /** A finished recording: queue it. */
+        QUEUE,
+
+        /** A dead copy, or under a second of audio (spec, edge case 3): remove it. */
+        DELETE,
+    }
+
+    /** What recovery does with a staged file named [name] of [length] bytes, after its header is repaired. */
+    fun recovery(name: String, length: Long): Recovery = when {
+        name.endsWith(TEMP_SUFFIX) -> Recovery.DELETE
+        CaptureRules.isTooShort(length - PartialRecording.HEADER_BYTES) -> Recovery.DELETE
+        else -> Recovery.QUEUE
+    }
+}

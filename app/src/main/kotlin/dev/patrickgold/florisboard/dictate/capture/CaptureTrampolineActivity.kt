@@ -21,14 +21,28 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.core.content.ContextCompat
 import dev.patrickgold.florisboard.dictate.capture.recording.CaptureMode
+import dev.patrickgold.florisboard.dictate.capture.recording.CaptureRules
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The one start path of the capture service (spec, Module B). Transparent, shown over the lock screen,
  * absent from Recents, kept in no history and in a task of its own.
  *
  * Android lets a microphone foreground service start only while the app is in front: not from a tile's
- * click, and not reliably from a keyboard. This activity is in front for the moment it takes to start the
- * service, then finishes in [onCreate], so it never draws, never keeps focus and leaves nothing behind.
+ * click, and not reliably from a keyboard, and on Android 14 and later the check happens when the service
+ * calls `startForeground`, not when it is asked to start. So this activity stays in front, transparent, until
+ * the service reports that it is in the foreground or was refused ([CaptureCoordinator.foregroundStart]), at
+ * most [CaptureRules.TRAMPOLINE_WAIT_MS], and only then finishes. It draws nothing and leaves nothing behind.
+ *
+ * A re-created instance (a configuration change while it waits) does not ask again: it waits for the same
+ * start. An instance destroyed early (the user leaves, `noHistory`) stops waiting; the start goes on, and a
+ * refused one ends with a short notice.
  *
  * Opened with nothing recording, it starts the service in the mode it was given; opened while the service
  * records, it stops and saves the recording (spec, edge case 2). The keyboard opens it today; the tile, the
@@ -36,17 +50,41 @@ import dev.patrickgold.florisboard.dictate.capture.recording.CaptureMode
  */
 class CaptureTrampolineActivity : Activity() {
 
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         showOverLockScreen()
-        // A re-created instance (a configuration change in the instant it exists) is the same request.
-        if (savedInstanceState == null) {
+        // A re-created instance is the same request: it only waits for the start the first one asked for,
+        // which has already been decided if nothing is pending.
+        val waitForService = if (savedInstanceState == null) {
             val mode = runCatching { CaptureMode.valueOf(intent?.getStringExtra(EXTRA_MODE) ?: "") }
                 .getOrDefault(CaptureMode.FIELD)
             val hasMicrophone = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
                 PackageManager.PERMISSION_GRANTED
             CaptureCoordinator.onTrampoline(this, mode, hasMicrophone)
+        } else {
+            true
         }
+        if (!waitForService) {
+            close()
+            return
+        }
+        scope.launch {
+            withTimeoutOrNull(CaptureRules.TRAMPOLINE_WAIT_MS) {
+                CaptureCoordinator.foregroundStart.first { CaptureRules.trampolineMayFinish(it) }
+            }
+            close()
+        }
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
+    }
+
+    private fun close() {
+        if (isFinishing) return
         finish()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)

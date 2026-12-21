@@ -13,6 +13,7 @@ package dev.patrickgold.florisboard.dictate.capture.recording
 import dev.patrickgold.florisboard.dictate.capture.ui.theme.ShepitState
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -95,5 +96,77 @@ class CaptureNoticesTest {
             ShepitStatus(ShepitState.FOLDER_UNAVAILABLE, waitingForFolderCount = 1),
         )
         statuses.forEach { assertEquals(false, CaptureNotices.status(it, null)!!.ongoing) }
+    }
+
+    // --- Slots, alerts, timestamps and taps (review findings 6, 7, 9) ---------------------------------
+
+    @Test
+    fun `folder unavailable has a slot of its own, apart from the quiet status notices`() {
+        assertEquals(NoticeSlot.STATUS, CaptureNotices.slot(NoticeKind.TRANSCRIBING))
+        assertEquals(NoticeSlot.STATUS, CaptureNotices.slot(NoticeKind.WAITING_FOR_NETWORK))
+        assertEquals(NoticeSlot.ATTENTION, CaptureNotices.slot(NoticeKind.FOLDER_UNAVAILABLE))
+        assertEquals(NoticeSlot.RESULT, CaptureNotices.slot(NoticeKind.SAVED))
+        assertEquals(NoticeSlot.LIMIT, CaptureNotices.slot(NoticeKind.LIMIT_REACHED))
+        assertEquals(NoticeSlot.RECORDING, CaptureNotices.slot(NoticeKind.RECORDING))
+    }
+
+    @Test
+    fun `moving from transcribing to folder unavailable posts a new notification and clears the old one`() {
+        val transcribing = CaptureNotices.status(ShepitStatus(ShepitState.TRANSCRIBING, transcribingCount = 1), null)
+        val folder = CaptureNotices.status(ShepitStatus(ShepitState.FOLDER_UNAVAILABLE, waitingForFolderCount = 1), null)
+        val update = CaptureNotices.statusUpdate(transcribing, folder)!!
+        assertEquals(NoticeSlot.STATUS, update.cancel)
+        assertEquals(folder, update.post)
+    }
+
+    @Test
+    fun `a refresh of folder unavailable is an update in place, and the same state is nothing`() {
+        val one = CaptureNotices.status(ShepitStatus(ShepitState.FOLDER_UNAVAILABLE, waitingForFolderCount = 1), null)
+        val two = CaptureNotices.status(ShepitStatus(ShepitState.FOLDER_UNAVAILABLE, waitingForFolderCount = 2), null)
+        val update = CaptureNotices.statusUpdate(one, two)!!
+        assertNull(update.cancel)
+        assertEquals(two, update.post)
+        assertNull(CaptureNotices.statusUpdate(two, two))
+    }
+
+    @Test
+    fun `a status that ends clears its slot and posts nothing`() {
+        val network = CaptureNotices.status(ShepitStatus(ShepitState.WAITING_FOR_NETWORK, waitingForNetworkCount = 1), null)
+        val update = CaptureNotices.statusUpdate(network, null)!!
+        assertEquals(NoticeSlot.STATUS, update.cancel)
+        assertNull(update.post)
+        // A first status from nothing: a fresh post, nothing to clear.
+        val first = CaptureNotices.statusUpdate(null, network)!!
+        assertNull(first.cancel)
+        assertEquals(network, first.post)
+        // Nothing before and nothing now: no update, so a user with an empty queue sees nothing.
+        assertNull(CaptureNotices.statusUpdate(null, null))
+    }
+
+    @Test
+    fun `every notice but the recording shows the system timestamp`() {
+        assertFalse(CaptureNotices.showsTime(CaptureNotices.recording(ShepitStatus(ShepitState.RECORDING))))
+        assertTrue(CaptureNotices.showsTime(CaptureNotices.saved("a.md")))
+        assertTrue(CaptureNotices.showsTime(CaptureNotices.notSaved()))
+        assertTrue(CaptureNotices.showsTime(CaptureNotices.limitReached()))
+        assertTrue(CaptureNotices.showsTime(CaptureNotices.status(ShepitStatus(ShepitState.TRANSCRIBING, transcribingCount = 1), null)!!))
+    }
+
+    @Test
+    fun `queue notices open the queue and folder unavailable opens the section`() {
+        assertEquals(NoticeTarget.QUEUE, CaptureNotices.status(ShepitStatus(ShepitState.TRANSCRIBING, transcribingCount = 1), null)!!.opens)
+        assertEquals(NoticeTarget.QUEUE, CaptureNotices.status(ShepitStatus(ShepitState.WAITING_FOR_NETWORK, waitingForNetworkCount = 1), null)!!.opens)
+        assertEquals(NoticeTarget.SECTION, CaptureNotices.status(ShepitStatus(ShepitState.FOLDER_UNAVAILABLE, waitingForFolderCount = 1), null)!!.opens)
+        assertNull(CaptureNotices.recording(ShepitStatus(ShepitState.RECORDING)).opens)
+    }
+
+    @Test
+    fun `the safety limit leaves a silent notice that stays until it is opened`() {
+        val spec = CaptureNotices.limitReached()
+        assertEquals(NoticeKind.LIMIT_REACHED, spec.kind)
+        assertEquals(CaptureChannel.RESULT, spec.channel)
+        assertNull(spec.timeoutMs)
+        assertFalse(spec.ongoing)
+        assertEquals(NoticeTarget.QUEUE, spec.opens)
     }
 }

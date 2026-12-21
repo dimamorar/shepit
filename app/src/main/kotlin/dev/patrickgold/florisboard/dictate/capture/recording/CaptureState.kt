@@ -19,6 +19,21 @@ enum class CaptureMode {
     NOTE,
 }
 
+/** Where the capture service's start into the foreground stands; the trampoline waits on it. */
+enum class ForegroundStart {
+    /** No start is on its way. */
+    NONE,
+
+    /** The service was asked to start and has not reported yet. */
+    PENDING,
+
+    /** The service is in the foreground with the microphone type. */
+    FOREGROUND,
+
+    /** The platform refused the start. */
+    REFUSED,
+}
+
 /**
  * The capture service's own state: what `VoiceNoteCaptureService.state` publishes.
  *

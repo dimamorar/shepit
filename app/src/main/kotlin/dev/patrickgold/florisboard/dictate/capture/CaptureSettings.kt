@@ -46,7 +46,9 @@ class CaptureSettings private constructor(private val prefs: SharedPreferences) 
 
     /**
      * Present at a process start only when the previous process died while recording: every ordinary end
-     * removes it. Written with `commit`, so it is on disk before the recording it marks grows.
+     * removes it. Written with `commit`, so a write is on disk once it returns; the coordinator makes its
+     * writes on a single background thread, in order, never on the main thread. Read on the main thread
+     * once per process start, before upstream's cache wipe, which is one read of an already small file.
      */
     var sessionMarker: SessionMarker?
         get() {

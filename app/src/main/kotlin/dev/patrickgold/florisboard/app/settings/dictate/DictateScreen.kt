@@ -334,8 +334,6 @@ fun DictateRecordingScreen() = FlorisScreen {
     val prefs by FlorisPreferenceStore
 
     content {
-        // Shepit: the capture service's "Background recording" switch (shepit-cf8.2).
-        dev.patrickgold.florisboard.dictate.capture.ui.BackgroundRecordingRow()
         SwitchPreference(
             prefs.dictate.pushToTalk,
             icon = Icons.Default.TouchApp,

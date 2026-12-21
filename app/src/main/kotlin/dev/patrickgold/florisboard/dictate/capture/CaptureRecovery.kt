@@ -14,6 +14,7 @@ import android.content.Context
 import android.util.Log
 import dev.patrickgold.florisboard.dictate.audio.AudioWav
 import dev.patrickgold.florisboard.dictate.capture.recording.PartialRecording
+import dev.patrickgold.florisboard.dictate.capture.recording.StagedRecordings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,7 +22,6 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.io.RandomAccessFile
 import java.time.Instant
-import java.util.UUID
 
 /**
  * Recordings a dead process left behind (spec, "No audio is lost"), handed to the queue at the next start:
@@ -29,7 +29,8 @@ import java.util.UUID
  * - the recording that was running when the process died: upstream's recorder file, if the session marker
  *   says a capture session was running, is moved out of the cache and given the header the recorder never
  *   wrote ([PartialRecording]);
- * - finished recordings that were staged but not yet queued.
+ * - finished recordings that were staged but not yet queued. A temporary copy a crash left behind, and a
+ *   recording under a second, are removed instead ([StagedRecordings.recovery]).
  *
  * Upstream's `FlorisApplication.init()` empties the cache directory at every process start, so the
  * interrupted recording is claimed by [claimBeforeCacheWipe], its first line; the rest runs from
@@ -45,7 +46,7 @@ internal object CaptureRecovery {
 
     /**
      * The first line of `FlorisApplication.init()`, before it empties the cache. Synchronous and cheap: one
-     * preference read and, only after a process died mid-recording, one rename.
+     * preference read and, only after a process died mid-recording, one rename and one marker write.
      */
     @JvmStatic
     fun claimBeforeCacheWipe(context: Context) {
@@ -55,7 +56,7 @@ internal object CaptureRecovery {
             .getOrNull()
     }
 
-    /** Hands every staged recording, the one claimed at this start included, to the queue. */
+    /** Hands every staged recording, the one claimed at this start included, to the queue. Off the main thread. */
     fun onAppStart(context: Context) {
         val appContext = context.applicationContext
         val recovered = claimed
@@ -63,31 +64,50 @@ internal object CaptureRecovery {
         scope.launch {
             val staged = CaptureCoordinator.stagingDir(appContext).listFiles().orEmpty().filter { it.isFile }
             for (file in staged) {
-                runCatching { repairHeader(file) }
-                if (file.length() <= PartialRecording.HEADER_BYTES) {
-                    file.delete()
-                    continue
+                if (!file.name.endsWith(StagedRecordings.TEMP_SUFFIX)) runCatching { repairHeader(file) }
+                when (StagedRecordings.recovery(file.name, file.length())) {
+                    StagedRecordings.Recovery.DELETE -> {
+                        Log.i(TAG, "Removing a staged file that is no recording: ${file.name}")
+                        file.delete()
+                    }
+                    StagedRecordings.Recovery.QUEUE -> {
+                        val capturedAt = recovered?.takeIf { it.first == file }?.second
+                            ?: Instant.ofEpochMilli(file.lastModified())
+                        CaptureCoordinator.enqueueStaged(appContext, file, capturedAt)
+                    }
                 }
-                val capturedAt = recovered?.takeIf { it.first == file }?.second
-                    ?: Instant.ofEpochMilli(file.lastModified())
-                CaptureCoordinator.enqueueStaged(appContext, file, capturedAt)
             }
         }
     }
 
-    /** Moves the recording of a session that was running when the process died into the staging folder. */
+    /**
+     * Moves the recording of a session that was running when the process died into the staging folder.
+     *
+     * The marker is cleared only once the recording is safe in the staging folder, or once it is clear that
+     * there is nothing of the session's to save. A process that dies in between finds the marker again at
+     * its next start: the recorder file is then either still in the cache (claimed again) or already staged
+     * (queued by [onAppStart]).
+     */
     private fun claimInterrupted(appContext: Context): Pair<File, Instant>? {
         val settings = CaptureSettings.get(appContext)
         val marker = settings.sessionMarker ?: return null
-        settings.sessionMarker = null
         val file = File(appContext.cacheDir, CaptureCoordinator.RECORDER_FILE_NAME)
-        if (!file.isFile) return null
-        if (!PartialRecording.isLeftOver(marker.startedAtWallMillis, file.length(), file.lastModified())) return null
-        val dir = CaptureCoordinator.stagingDir(appContext).apply { mkdirs() }
-        val target = File(dir, "${UUID.randomUUID()}.wav")
-        if (!file.renameTo(target)) return null
+        if (!file.isFile ||
+            !PartialRecording.isLeftOver(marker.startedAtWallMillis, file.length(), file.lastModified())
+        ) {
+            settings.sessionMarker = null
+            return null
+        }
+        val staged = CaptureCoordinator.stage(appContext, file)
+        if (staged == null) {
+            // Kept, so the next start tries again if the file survives; upstream's cache wipe that follows
+            // this call is out of reach here.
+            Log.e(TAG, "Cannot move an interrupted recording out of the cache; the session marker is kept")
+            return null
+        }
+        settings.sessionMarker = null
         Log.i(TAG, "Recovered a recording interrupted by a process death")
-        return target to Instant.ofEpochMilli(marker.startedAtWallMillis)
+        return staged to Instant.ofEpochMilli(marker.startedAtWallMillis)
     }
 
     /** Writes the header upstream's recorder had no time to write, from the file's own length. */

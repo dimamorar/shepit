@@ -47,11 +47,14 @@
     <string name="shepit_capture_not_saved_title">Запись не сохранена</string>
     <string name="shepit_capture_not_saved_text">Она короче секунды или в ней нет слов</string>
 
+    <string name="shepit_capture_limit_title">Запись остановлена по лимиту времени</string>
+    <string name="shepit_capture_limit_text">Она сохранена как заметка и будет расшифрована</string>
+
     <string name="shepit_capture_notice_busy">Уже идёт другая запись</string>
     <string name="shepit_capture_notice_cannot_start">Не удалось начать запись</string>
     <string name="shepit_capture_notice_no_microphone">Для записи нужен доступ к микрофону</string>
 
     <string name="shepit_capture_setting_title">Запись в фоне</string>
-    <string name="shepit_capture_setting_summary">Запись продолжается, когда клавиатура скрыта или экран выключен. Остановить можно с клавиатуры или из уведомления.</string>
-    <string name="shepit_capture_setting_limits">Запись удержанием и мгновенная запись идут, только пока открыта клавиатура.</string>
+    <string name="shepit_capture_setting_summary">Не обрывается при скрытой клавиатуре и выключенном экране</string>
+    <string name="shepit_capture_setting_limits">В фоне нет живого предпросмотра и длинных записей частями: текст приходит после остановки. Запись удержанием и мгновенная запись останавливаются, когда клавиатура закрывается.</string>
 </resources>

@@ -5518,6 +5518,8 @@ object DictateController {
                     .build()
             )
             .setOnAudioFocusChangeListener { change ->
+                // Shepit: a capture-service recording that loses focus for good is saved as a note, not paused.
+                if (dev.patrickgold.florisboard.dictate.capture.CaptureHooks.onAudioFocusChange(context, change)) return@setOnAudioFocusChangeListener
                 if (change == AudioManager.AUDIOFOCUS_LOSS) {
                     // Another app permanently took focus: pause the recording so we don't fight it.
                     val current = _state.value

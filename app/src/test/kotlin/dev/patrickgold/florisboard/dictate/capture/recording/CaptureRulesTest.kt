@@ -10,12 +10,16 @@
 
 package dev.patrickgold.florisboard.dictate.capture.recording
 
+import dev.patrickgold.florisboard.dictate.capture.recording.CaptureRules.FieldCheck
 import dev.patrickgold.florisboard.dictate.capture.recording.CaptureRules.KeyboardStart
+import dev.patrickgold.florisboard.dictate.capture.recording.CaptureRules.RecorderClient
+import dev.patrickgold.florisboard.dictate.capture.recording.CaptureRules.StartCheck
 import dev.patrickgold.florisboard.dictate.capture.recording.CaptureRules.StopRoute
 import dev.patrickgold.florisboard.dictate.capture.recording.CaptureRules.TrampolineAction
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class CaptureRulesTest {
@@ -120,5 +124,136 @@ class CaptureRulesTest {
         assertEquals(6_000L, running.chronometerBaseMs)
         val paused = running.copy(paused = true)
         assertEquals(4_000L, paused.elapsedMs(15_000L))
+    }
+
+    // --- A stop while the session is still starting (review finding 4) ------------------------------
+
+    @Test
+    fun `a stop belongs to the session while it starts as well as while it records`() {
+        assertEquals(CaptureMode.NOTE, CaptureRules.sessionMode(starting, now))
+        assertEquals(CaptureMode.FIELD, CaptureRules.sessionMode(recording, now))
+        assertNull(CaptureRules.sessionMode(CaptureState.Idle, now))
+        assertNull(CaptureRules.sessionMode(staleStart, now))
+    }
+
+    @Test
+    fun `a note-mode stop in the starting window goes to the queue, never into the field`() {
+        val mode = CaptureRules.sessionMode(starting, now)!!
+        assertEquals(StopRoute.NOTE, CaptureRules.route(mode, keyboardOnField = true, forceNote = false))
+        val fieldStart = starting.copy(mode = CaptureMode.FIELD)
+        assertEquals(
+            StopRoute.FIELD,
+            CaptureRules.route(CaptureRules.sessionMode(fieldStart, now)!!, keyboardOnField = true, forceNote = false),
+        )
+    }
+
+    @Test
+    fun `the start check waits, hands over to the recording, and errs only on a real failure`() {
+        assertEquals(StartCheck.WAIT, CaptureRules.checkStart(false, upstreamCanStart = false, recorderOpened = false, expired = false))
+        assertEquals(StartCheck.RECORDING, CaptureRules.checkStart(true, upstreamCanStart = false, recorderOpened = true, expired = false))
+        // Recording wins over the timeout: a running recorder is never cancelled for being slow to start.
+        assertEquals(StartCheck.RECORDING, CaptureRules.checkStart(true, upstreamCanStart = false, recorderOpened = true, expired = true))
+        // Recorded, then stopped or cancelled before the session saw it: no false error.
+        assertEquals(StartCheck.ENDED, CaptureRules.checkStart(false, upstreamCanStart = true, recorderOpened = true, expired = false))
+        assertEquals(StartCheck.GAVE_UP, CaptureRules.checkStart(false, upstreamCanStart = true, recorderOpened = false, expired = false))
+        assertEquals(StartCheck.EXPIRED, CaptureRules.checkStart(false, upstreamCanStart = false, recorderOpened = false, expired = true))
+    }
+
+    // --- The trampoline waits for the foreground (review finding 1) ----------------------------------
+
+    @Test
+    fun `the trampoline finishes only once the service has reported`() {
+        assertFalse(CaptureRules.trampolineMayFinish(ForegroundStart.PENDING))
+        assertTrue(CaptureRules.trampolineMayFinish(ForegroundStart.FOREGROUND))
+        assertTrue(CaptureRules.trampolineMayFinish(ForegroundStart.REFUSED))
+        assertTrue(CaptureRules.trampolineMayFinish(ForegroundStart.NONE))
+        assertTrue(CaptureRules.TRAMPOLINE_WAIT_MS in 1_000L..10_000L)
+    }
+
+    // --- Into the field only when the user can see it (review finding 5) -----------------------------
+
+    private val visibleField = FieldCheck(
+        interactive = true,
+        keyguardLocked = false,
+        keyboardShown = true,
+        inputConnection = true,
+        textEditor = true,
+    )
+
+    @Test
+    fun `the keyboard is on a field only when the phone is on, unlocked and the keyboard shows an editor`() {
+        assertTrue(CaptureRules.keyboardOnField(visibleField))
+        assertFalse(CaptureRules.keyboardOnField(visibleField.copy(interactive = false)))
+        assertFalse(CaptureRules.keyboardOnField(visibleField.copy(keyguardLocked = true)))
+        assertFalse(CaptureRules.keyboardOnField(visibleField.copy(keyboardShown = false)))
+        assertFalse(CaptureRules.keyboardOnField(visibleField.copy(inputConnection = false)))
+        assertFalse(CaptureRules.keyboardOnField(visibleField.copy(textEditor = false)))
+    }
+
+    @Test
+    fun `a stale keyboard with the screen off makes a field recording a note`() {
+        val stale = visibleField.copy(interactive = false, keyguardLocked = true)
+        assertEquals(StopRoute.NOTE, CaptureRules.route(CaptureMode.FIELD, CaptureRules.keyboardOnField(stale), forceNote = false))
+    }
+
+    // --- The keyboard's debounce (review finding 11) ---------------------------------------------------
+
+    @Test
+    fun `a retry after the trampoline refused a start is not swallowed`() {
+        val launch = KeyboardLaunch()
+        assertEquals(
+            KeyboardStart.LAUNCH_TRAMPOLINE,
+            CaptureRules.onKeyboardStart(true, false, false, CaptureState.Idle, now, launch.pendingAtMs),
+        )
+        launch.launched(now)
+        // A second tap while the first is on its way through the trampoline.
+        assertEquals(
+            KeyboardStart.SWALLOW,
+            CaptureRules.onKeyboardStart(true, false, false, CaptureState.Idle, now + 300L, launch.pendingAtMs),
+        )
+        // The trampoline ran and refused (busy, no microphone, a failed start): the session stayed idle.
+        launch.handled()
+        assertEquals(
+            KeyboardStart.LAUNCH_TRAMPOLINE,
+            CaptureRules.onKeyboardStart(true, false, false, CaptureState.Idle, now + 600L, launch.pendingAtMs),
+        )
+    }
+
+    @Test
+    fun `a launch the trampoline never handled stops swallowing after the window`() {
+        val launch = KeyboardLaunch().apply { launched(now) }
+        assertEquals(
+            KeyboardStart.LAUNCH_TRAMPOLINE,
+            CaptureRules.onKeyboardStart(true, false, false, CaptureState.Idle, now + CaptureRules.KEYBOARD_DEBOUNCE_MS, launch.pendingAtMs),
+        )
+    }
+
+    // --- Audio focus, the safety limit, silencing (review findings 2, 7, 13) -------------------------
+
+    @Test
+    fun `only a permanent focus loss ends the session's recording`() {
+        assertTrue(CaptureRules.endsOnFocusChange(ownsDictation = true, permanentLoss = true))
+        assertFalse(CaptureRules.endsOnFocusChange(ownsDictation = true, permanentLoss = false))
+        // Upstream's own recording keeps upstream's behaviour.
+        assertFalse(CaptureRules.endsOnFocusChange(ownsDictation = false, permanentLoss = true))
+    }
+
+    @Test
+    fun `the safety limit counts from the wake lock and leaves a margin before its timeout`() {
+        val acquired = 1_000L
+        assertFalse(CaptureRules.limitReached(null, acquired + CaptureRules.WAKE_LOCK_TIMEOUT_MS))
+        assertFalse(CaptureRules.limitReached(acquired, acquired + CaptureRules.RECORDING_LIMIT_MS - 1L))
+        assertTrue(CaptureRules.limitReached(acquired, acquired + CaptureRules.RECORDING_LIMIT_MS))
+        assertTrue(CaptureRules.WAKE_LOCK_TIMEOUT_MS - CaptureRules.RECORDING_LIMIT_MS >= 30_000L)
+    }
+
+    @Test
+    fun `only this app's silenced recorder ends the recording`() {
+        val others = listOf(RecorderClient(audioSessionId = 7, silenced = true), RecorderClient(audioSessionId = 9, silenced = false))
+        assertFalse(CaptureRules.ownRecorderSilenced(ownSessionId = 9, clients = others))
+        assertTrue(CaptureRules.ownRecorderSilenced(ownSessionId = 7, clients = others))
+        // An unknown session matches nothing, not every silenced client.
+        assertFalse(CaptureRules.ownRecorderSilenced(ownSessionId = 0, clients = listOf(RecorderClient(0, silenced = true))))
+        assertFalse(CaptureRules.ownRecorderSilenced(ownSessionId = 7, clients = emptyList()))
     }
 }
