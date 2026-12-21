@@ -30,7 +30,8 @@ import org.florisboard.lib.compose.stringRes
  * above the battery row; the card draws the dividers. A row is a composable that draws one [NotesRow].
  */
 internal val launchRows: List<@Composable () -> Unit> = listOf<@Composable () -> Unit>(
-    // cf8.2 "Background recording", cf8.3 "Tile in the shade" and cf8.4 "Widget" go here.
+    { BackgroundRecordingRow() },
+    // cf8.3 "Tile in the shade" and cf8.4 "Widget" go here.
     { BatteryRow() },
 )
 

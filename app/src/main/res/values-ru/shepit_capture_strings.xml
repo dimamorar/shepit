@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shepit: the capture service (shepit-cf8.2). Wording from the mockup, section 08. -->
+<resources>
+    <string name="shepit_capture_channel_recording">Запись</string>
+    <string name="shepit_capture_channel_progress">Расшифровка</string>
+    <string name="shepit_capture_channel_result">Сохранённые заметки</string>
+    <string name="shepit_capture_channel_attention">Требует внимания</string>
+
+    <string name="shepit_capture_recording_title">Идёт запись</string>
+    <string name="shepit_capture_recording_paused">Запись на паузе</string>
+    <string name="shepit_capture_recording_to_field">В поле ввода</string>
+    <string name="shepit_capture_recording_to_note">Заметка в %1$s</string>
+    <string name="shepit_capture_recording_to_note_no_folder">Голосовая заметка</string>
+    <string name="shepit_capture_action_save">Сохранить</string>
+    <string name="shepit_capture_action_cancel">Отменить</string>
+
+    <string name="shepit_capture_transcribing_title">Расшифровка</string>
+    <string name="shepit_capture_transcribing_one">Запись %1$s</string>
+    <plurals name="shepit_capture_transcribing_many">
+        <item quantity="one">%d запись</item>
+        <item quantity="few">%d записи</item>
+        <item quantity="many">%d записей</item>
+        <item quantity="other">%d записи</item>
+    </plurals>
+
+    <string name="shepit_capture_saved_title">Заметка сохранена</string>
+    <string name="shepit_capture_saved_text">%1$s · %2$s</string>
+
+    <plurals name="shepit_capture_waiting_network_title">
+        <item quantity="one">%d запись ждёт сети</item>
+        <item quantity="few">%d записи ждут сети</item>
+        <item quantity="many">%d записей ждут сети</item>
+        <item quantity="other">%d записи ждут сети</item>
+    </plurals>
+    <string name="shepit_capture_waiting_network_text">Расшифрую, когда появится связь</string>
+    <string name="shepit_capture_action_retry">Повторить</string>
+
+    <string name="shepit_capture_folder_title">Папка недоступна</string>
+    <plurals name="shepit_capture_folder_text">
+        <item quantity="one">%d заметка расшифрована и ждёт. Текст не потеряется</item>
+        <item quantity="few">%d заметки расшифрованы и ждут. Текст не потеряется</item>
+        <item quantity="many">%d заметок расшифрованы и ждут. Текст не потеряется</item>
+        <item quantity="other">%d заметки расшифрованы и ждут. Текст не потеряется</item>
+    </plurals>
+    <string name="shepit_capture_action_choose_folder">Выбрать папку</string>
+
+    <string name="shepit_capture_not_saved_title">Запись не сохранена</string>
+    <string name="shepit_capture_not_saved_text">Она короче секунды или в ней нет слов</string>
+
+    <string name="shepit_capture_limit_title">Запись остановлена по лимиту времени</string>
+    <string name="shepit_capture_limit_text">Она сохранена как заметка и будет расшифрована</string>
+
+    <string name="shepit_capture_notice_busy">Уже идёт другая запись</string>
+    <string name="shepit_capture_notice_cannot_start">Не удалось начать запись</string>
+    <string name="shepit_capture_notice_no_microphone">Для записи нужен доступ к микрофону</string>
+
+    <string name="shepit_capture_setting_title">Запись в фоне</string>
+    <string name="shepit_capture_setting_summary">Не обрывается при скрытой клавиатуре и выключенном экране</string>
+    <string name="shepit_capture_setting_limits">В фоне нет живого предпросмотра и длинных записей частями: текст приходит после остановки. Запись удержанием и мгновенная запись останавливаются, когда клавиатура закрывается.</string>
+</resources>

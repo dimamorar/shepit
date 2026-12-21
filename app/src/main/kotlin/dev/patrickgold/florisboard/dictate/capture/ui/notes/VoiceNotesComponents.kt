@@ -245,6 +245,7 @@ internal fun NotesIcon.drawable(): Int = when (this) {
     NotesIcon.CHECK -> ShepitIcons.Check
     NotesIcon.CHECK_CHECK -> ShepitIcons.CheckCheck
     NotesIcon.BATTERY -> ShepitIcons.BatteryCharging
+    NotesIcon.MOON -> ShepitIcons.Moon
 }
 
 /**

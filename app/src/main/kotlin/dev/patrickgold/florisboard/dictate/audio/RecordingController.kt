@@ -240,6 +240,8 @@ class RecordingController(private val context: Context) {
             val rec = runCatching {
                 AudioRecord(audioSource, SAMPLE_RATE, CHANNEL, ENCODING, bufferSize)
             }.getOrNull()
+            // Shepit: the capture service watches this recorder's audio session (no-op without a session).
+            if (rec != null && rec.state == AudioRecord.STATE_INITIALIZED) dev.patrickgold.florisboard.dictate.capture.CaptureHooks.recorderOpened(rec.audioSessionId)
             if (rec != null && rec.state == AudioRecord.STATE_INITIALIZED) return rec
             runCatching { rec?.release() }
             if (attempt < ACQUIRE_ATTEMPTS - 1) delay(ACQUIRE_RETRY_MS)

@@ -138,6 +138,7 @@ class FlorisApplication : Application() {
     }
 
     fun init() {
+        dev.patrickgold.florisboard.dictate.capture.CaptureRecovery.claimBeforeCacheWipe(this)
         cacheDir?.deleteContentsRecursively()
         scope.launch {
             // A settings file that cannot be read is kept rather than written over (#383): the migrators

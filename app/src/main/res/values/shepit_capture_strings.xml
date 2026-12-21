@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shepit: the capture service (shepit-cf8.2). Russian wording follows the mockup, section 08. -->
+<resources>
+    <!-- Notification channels -->
+    <string name="shepit_capture_channel_recording">Recording</string>
+    <string name="shepit_capture_channel_progress">Transcription</string>
+    <string name="shepit_capture_channel_result">Saved notes</string>
+    <string name="shepit_capture_channel_attention">Needs attention</string>
+
+    <!-- Recording -->
+    <string name="shepit_capture_recording_title">Recording</string>
+    <string name="shepit_capture_recording_paused">Recording paused</string>
+    <string name="shepit_capture_recording_to_field">Into the text field</string>
+    <string name="shepit_capture_recording_to_note">Note in %1$s</string>
+    <string name="shepit_capture_recording_to_note_no_folder">Voice note</string>
+    <string name="shepit_capture_action_save">Save</string>
+    <string name="shepit_capture_action_cancel">Cancel</string>
+
+    <!-- Transcribing -->
+    <string name="shepit_capture_transcribing_title">Transcribing</string>
+    <string name="shepit_capture_transcribing_one">Recording %1$s</string>
+    <plurals name="shepit_capture_transcribing_many">
+        <item quantity="one">%d recording</item>
+        <item quantity="other">%d recordings</item>
+    </plurals>
+
+    <!-- Saved -->
+    <string name="shepit_capture_saved_title">Note saved</string>
+    <string name="shepit_capture_saved_text">%1$s · %2$s</string>
+
+    <!-- Waiting for the network -->
+    <plurals name="shepit_capture_waiting_network_title">
+        <item quantity="one">%d recording is waiting for the network</item>
+        <item quantity="other">%d recordings are waiting for the network</item>
+    </plurals>
+    <string name="shepit_capture_waiting_network_text">They will be transcribed once there is a connection</string>
+    <string name="shepit_capture_action_retry">Retry</string>
+
+    <!-- Folder unavailable -->
+    <string name="shepit_capture_folder_title">Folder unavailable</string>
+    <plurals name="shepit_capture_folder_text">
+        <item quantity="one">%d note is transcribed and waiting. The text will not be lost</item>
+        <item quantity="other">%d notes are transcribed and waiting. The text will not be lost</item>
+    </plurals>
+    <string name="shepit_capture_action_choose_folder">Choose folder</string>
+
+    <!-- Too short -->
+    <string name="shepit_capture_not_saved_title">Recording not saved</string>
+    <string name="shepit_capture_not_saved_text">It was under a second or had no words</string>
+
+    <!-- Safety limit -->
+    <string name="shepit_capture_limit_title">Recording stopped at the time limit</string>
+    <string name="shepit_capture_limit_text">It was saved as a note and will be transcribed</string>
+
+    <!-- Short notices -->
+    <string name="shepit_capture_notice_busy">Another recording is running</string>
+    <string name="shepit_capture_notice_cannot_start">Could not start recording</string>
+    <string name="shepit_capture_notice_no_microphone">Shepit needs microphone access to record</string>
+
+    <!-- Setting -->
+    <string name="shepit_capture_setting_title">Background recording</string>
+    <string name="shepit_capture_setting_summary">Keeps going when the keyboard hides or the screen turns off</string>
+    <string name="shepit_capture_setting_limits">In the background there is no live preview and no long-form segments: the text comes after the stop. Push-to-talk and instant recording stop when the keyboard closes.</string>
+</resources>

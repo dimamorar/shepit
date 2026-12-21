@@ -37,6 +37,7 @@ enum class NotesIcon {
     CHECK,
     CHECK_CHECK,
     BATTERY,
+    MOON,
 }
 
 /** A moment as the screens say it: "Today, 14:52", "Yesterday, 22:10" or "20 Dec, 9:15". */
