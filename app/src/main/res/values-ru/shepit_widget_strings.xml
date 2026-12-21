@@ -24,6 +24,7 @@
     <string name="shepit_widget_choose_again">Выбрать заново</string>
     <string name="shepit_widget_choose">Выбрать</string>
     <string name="shepit_widget_allow">Разрешить</string>
+    <string name="shepit_widget_opening">Включается…</string>
 
     <string name="shepit_widget_save">Сохранить</string>
     <string name="shepit_widget_transcribing_short">Расшифровка</string>
@@ -47,6 +48,17 @@
     <string name="shepit_widget_microphone_needed">Нужен микрофон</string>
     <string name="shepit_widget_microphone_hint">Для записи нужен доступ к микрофону</string>
     <string name="shepit_widget_no_notes">Здесь появятся твои заметки</string>
+    <string name="shepit_widget_opening_microphone">Включаю микрофон…</string>
+
+    <string name="shepit_widget_state_ready">Готов к записи</string>
+    <string name="shepit_widget_state_opening">Включаю микрофон</string>
+    <string name="shepit_widget_state_recording">Идёт запись</string>
+    <string name="shepit_widget_state_paused">Пауза, %1$d мин</string>
+    <string name="shepit_widget_state_transcribing">Расшифровка</string>
+    <string name="shepit_widget_state_saved">Заметка сохранена</string>
+    <string name="shepit_widget_state_folder_unavailable">Папка для заметок недоступна</string>
+    <string name="shepit_widget_state_no_folder">Не выбрана папка для заметок</string>
+    <string name="shepit_widget_state_no_microphone">Нет доступа к микрофону</string>
 
     <string name="shepit_widget_action_new_note">Начать голосовую заметку</string>
     <string name="shepit_widget_action_save">Сохранить запись</string>

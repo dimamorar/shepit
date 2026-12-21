@@ -18,7 +18,8 @@ import kotlinx.coroutines.flow.callbackFlow
 
 /**
  * Each placed widget's editor settings, by widget id, in Shepit's own preferences file: they survive a reboot
- * and an app update, and [remove] drops them when the widget is removed.
+ * and an app update, and [remove] drops them when the widget is removed. The first use reads the file from
+ * disk: call it off the main thread.
  */
 class WidgetSettings private constructor(private val prefs: SharedPreferences) {
 
@@ -42,7 +43,8 @@ class WidgetSettings private constructor(private val prefs: SharedPreferences) {
 
     /** After a restore from a backup the launcher gives the widgets new ids; the settings move with them. */
     fun move(oldIds: IntArray, newIds: IntArray) {
-        val moved = oldIds.zip(newIds).map { (old, new) -> new to of(old) }
+        val plan = WidgetRestore.plan(oldIds, newIds)
+        val moved = plan.moves.map { (old, new) -> new to of(old) }
         remove(oldIds)
         for ((id, choice) in moved) set(id, choice)
     }
@@ -69,5 +71,27 @@ class WidgetSettings private constructor(private val prefs: SharedPreferences) {
                 context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE),
             ).also { instance = it }
         }
+    }
+}
+
+/** How settings follow restored widgets to their new ids. Plain Kotlin. */
+object WidgetRestore {
+
+    /**
+     * [moves]: old id to new id, in the order the platform gives them. [dropped]: old ids with no new id, whose
+     * settings go. New ids with no old one keep the defaults.
+     */
+    data class Plan(val moves: List<Pair<Int, Int>>, val dropped: List<Int>)
+
+    /**
+     * The platform passes arrays of the same length, matched by position; arrays of different lengths (a broken
+     * restore) are matched as far as both go, never shifted.
+     */
+    fun plan(oldIds: IntArray, newIds: IntArray): Plan {
+        val paired = minOf(oldIds.size, newIds.size)
+        return Plan(
+            moves = (0 until paired).map { oldIds[it] to newIds[it] },
+            dropped = oldIds.drop(paired),
+        )
     }
 }

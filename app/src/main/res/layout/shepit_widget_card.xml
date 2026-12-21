@@ -60,6 +60,7 @@
                 android:layout_marginStart="6dp"
                 android:layout_weight="1"
                 android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
                 android:fontFeatureSettings="tnum"
                 android:gravity="end"
                 android:singleLine="true"
@@ -106,6 +107,7 @@
                     android:textSize="20sp" />
 
                 <LinearLayout
+                    android:id="@+id/shepit_widget_detail_row"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="5dp"
@@ -141,6 +143,7 @@
                     android:id="@+id/shepit_widget_timer"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
                     android:fontFeatureSettings="tnum"
                     android:includeFontPadding="false"
                     android:letterSpacing="-0.05"
@@ -151,6 +154,7 @@
                     android:id="@+id/shepit_widget_timer_frozen"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-medium"
                     android:fontFeatureSettings="tnum"
                     android:includeFontPadding="false"
                     android:letterSpacing="-0.05"
