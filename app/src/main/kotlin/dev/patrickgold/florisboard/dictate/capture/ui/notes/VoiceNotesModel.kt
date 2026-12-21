@@ -15,6 +15,7 @@ import dev.patrickgold.florisboard.dictate.capture.notes.VoiceNoteItem
 import dev.patrickgold.florisboard.dictate.capture.notes.VoiceNoteProcessor
 import dev.patrickgold.florisboard.dictate.capture.notes.VoiceNoteState
 import dev.patrickgold.florisboard.dictate.capture.ui.theme.ShepitTone
+import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZonedDateTime
@@ -56,6 +57,23 @@ data class NotesMoment(val day: Day, val date: LocalDate, val time: LocalTime) {
                 else -> Day.EARLIER
             }
             return NotesMoment(day, date, at.toLocalTime().withSecond(0).withNano(0))
+        }
+
+        /**
+         * A clock or time-zone change shows in "today" at the latest this long after it happens, while a
+         * screen stays open; leaving and coming back shows it at once.
+         */
+        const val MAX_DAY_CHECK_MS = 15L * 60L * 1000L
+
+        /**
+         * How long a screen waits before it reads the clock again for "today": a second past the next local
+         * midnight of [now], or [MAX_DAY_CHECK_MS] if that is sooner. The screen reads the clock and zone
+         * again after each wait and waits again, so a wait that ends on the same day is no dead end.
+         */
+        fun nextDayCheckMs(now: ZonedDateTime): Long {
+            val midnight = now.toLocalDate().plusDays(1).atStartOfDay(now.zone)
+            val untilMidnight = Duration.between(now, midnight).toMillis().coerceAtLeast(0L) + 1_000L
+            return untilMidnight.coerceAtMost(MAX_DAY_CHECK_MS)
         }
     }
 }

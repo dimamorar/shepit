@@ -80,6 +80,13 @@ class VoiceNoteCaptureService : Service() {
         }
         val mode = runCatching { CaptureMode.valueOf(intent.getStringExtra(EXTRA_MODE) ?: "") }
             .getOrDefault(CaptureMode.FIELD)
+        if (stateJob == null && CaptureCoordinator.onServiceStart(this) != CaptureRules.ServiceStart.BEGIN) {
+            // A late start: the user cancelled it, or it ended, while this service was on its way. The
+            // platform still wants startForeground after startForegroundService; then out, with nothing recorded.
+            meetStartContract(mode)
+            leave()
+            return START_NOT_STICKY
+        }
         if (!promote(mode)) {
             CaptureCoordinator.startRefused(this)
             leave()
@@ -104,16 +111,7 @@ class VoiceNoteCaptureService : Service() {
      * leaves at once.
      */
     private fun promote(mode: CaptureMode): Boolean {
-        val notice = CaptureNotices.recording(
-            ShepitStatusMapper.map(
-                capture = CaptureState.Starting(mode, SystemClock.elapsedRealtime()),
-                queue = emptyList(),
-                networkAvailable = true,
-                folderAvailable = true,
-                lastSaved = null,
-                nowMs = SystemClock.elapsedRealtime(),
-            ),
-        )
+        val notice = startingNotice(mode)
         val notification = CaptureNotifications.build(this, notice)
         return try {
             ServiceCompat.startForeground(this, CaptureNotifications.ID_RECORDING, notification, microphoneType())
@@ -136,6 +134,34 @@ class VoiceNoteCaptureService : Service() {
             }
             false
         }
+    }
+
+    private fun startingNotice(mode: CaptureMode): NoticeSpec = CaptureNotices.recording(
+        ShepitStatusMapper.map(
+            capture = CaptureState.Starting(mode, SystemClock.elapsedRealtime()),
+            queue = emptyList(),
+            networkAvailable = true,
+            folderAvailable = true,
+            lastSaved = null,
+            nowMs = SystemClock.elapsedRealtime(),
+        ),
+    )
+
+    /**
+     * Enters the foreground without the microphone, only because `startForegroundService` requires it; the
+     * caller leaves at once, which removes the notification. A short service on Android 14 and later, where
+     * the microphone type would be checked against a trampoline that is gone; earlier versions check nothing.
+     */
+    private fun meetStartContract(mode: CaptureMode) {
+        val notification = CaptureNotifications.build(this, startingNotice(mode))
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(CaptureNotifications.ID_RECORDING, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SHORT_SERVICE)
+            } else {
+                startForeground(CaptureNotifications.ID_RECORDING, notification)
+            }
+            inForeground = true
+        }.onFailure { Log.w(TAG, "Cannot meet the foreground contract of a late start", it) }
     }
 
     private fun microphoneType(): Int =

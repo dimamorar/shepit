@@ -3,7 +3,6 @@
      are filled by stringRes(); keep them in every translation. -->
 <resources>
     <string name="shepit_voice_notes_title">Voice notes</string>
-    <string name="shepit_voice_notes_entry_summary">Notes folder, how a recording starts, the queue</string>
     <string name="shepit_notes_back">Back</string>
 
     <!-- No folder chosen yet -->
