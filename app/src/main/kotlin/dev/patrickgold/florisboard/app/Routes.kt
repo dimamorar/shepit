@@ -101,6 +101,7 @@ import dev.patrickgold.florisboard.app.settings.theme.ThemeManagerScreenAction
 import dev.patrickgold.florisboard.app.settings.theme.ThemeScreen
 import dev.patrickgold.florisboard.app.settings.typing.TypingScreen
 import dev.patrickgold.florisboard.app.setup.SetupScreen
+import dev.patrickgold.florisboard.dictate.capture.ui.home.shepitHomeDestinations
 import dev.patrickgold.florisboard.dictate.capture.ui.notes.voiceNotesDestinations
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -429,6 +430,7 @@ object Routes {
             }
             composableWithDeepLink(Settings.DictatePromptLibrary::class) { DictatePromptLibraryScreen() }
             voiceNotesDestinations() // Shepit: the voice-notes section and its queue
+            shepitHomeDestinations() // Shepit: the home screen
 
             composableWithDeepLink(Settings.Localization::class) { LocalizationScreen() }
             composableWithDeepLink(Settings.SelectLocale::class) { SelectLocaleScreen() }

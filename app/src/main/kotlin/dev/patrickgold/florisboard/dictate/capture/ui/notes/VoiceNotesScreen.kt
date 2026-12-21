@@ -283,7 +283,7 @@ private fun FolderCard(
 }
 
 @Composable
-private fun folderLabelText(label: FolderLabel): String = when (label) {
+internal fun folderLabelText(label: FolderLabel): String = when (label) {
     is FolderLabel.Path -> label.display()
     is FolderLabel.VolumeRoot -> stringRes(
         if (label.primary) R.string.shepit_notes_folder_internal_storage else R.string.shepit_notes_folder_other_storage,
@@ -340,7 +340,7 @@ private fun notesLocale(): Locale {
 
 /** The time in the phone's 24-hour or 12-hour setting. */
 @Composable
-private fun formatTime(time: LocalTime): String {
+internal fun formatTime(time: LocalTime): String {
     val pattern = if (DateFormat.is24HourFormat(LocalContext.current)) "H:mm" else "h:mm a"
     return time.format(DateTimeFormatter.ofPattern(pattern, notesLocale()))
 }

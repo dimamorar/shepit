@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shepit_home_settings">Настройки</string>
+
+    <!-- Headlines, one for each state -->
+    <string name="shepit_home_ready_title">Готов слушать</string>
+    <string name="shepit_home_ready_title_italic">слушать</string>
+    <string name="shepit_home_transcribing_eyebrow">Расшифровка</string>
+    <string name="shepit_home_transcribing_title">Превращаю в текст</string>
+    <string name="shepit_home_transcribing_title_italic">текст</string>
+    <string name="shepit_home_network_eyebrow">Нет сети</string>
+    <string name="shepit_home_network_title">Записи подождут</string>
+    <string name="shepit_home_network_title_italic">подождут</string>
+    <string name="shepit_home_folder_eyebrow">Папка недоступна</string>
+    <string name="shepit_home_folder_title">Некуда положить</string>
+    <string name="shepit_home_folder_title_italic">положить</string>
+
+    <!-- The line under the headline -->
+    <string name="shepit_home_sub_ready">Скажи вслух. Заметка появится в папке {folder}.</string>
+    <string name="shepit_home_sub_ready_unnamed">Скажи вслух. Заметка появится в папке для заметок.</string>
+    <string name="shepit_home_sub_needs_microphone">Для записи Shepit нужен микрофон.</string>
+    <string name="shepit_home_sub_needs_folder">Сначала выбери папку, куда класть заметки.</string>
+    <string name="shepit_home_sub_transcribing">Обычно пара секунд. Следующую заметку можно записывать уже сейчас.</string>
+    <string name="shepit_home_sub_network">Записывать можно. Расшифрую сам, когда появится связь.</string>
+    <string name="shepit_home_sub_folder">Доступ к папке {folder} пропал. Записывать можно, текст не потеряется.</string>
+    <string name="shepit_home_sub_folder_unnamed">Доступ к папке для заметок пропал. Записывать можно, текст не потеряется.</string>
+    <string name="shepit_home_sub_folder_not_chosen">Папка не выбрана. Записывать можно, текст не потеряется.</string>
+
+    <!-- Recording -->
+    <string name="shepit_home_recording_eyebrow">Идёт запись</string>
+    <string name="shepit_home_paused_eyebrow">Пауза</string>
+    <string name="shepit_home_starting_eyebrow">Включаю микрофон…</string>
+    <string name="shepit_home_hint_note_subtitle">Сюда ляжет заметка</string>
+    <string name="shepit_home_hint_field_title">В текстовое поле</string>
+    <string name="shepit_home_hint_field_subtitle">Или заметкой, если при остановке поле не открыто</string>
+    <string name="shepit_home_hint_screen_title">Экран можно выключить</string>
+    <string name="shepit_home_hint_screen_subtitle">Запись идёт в фоне. Остановить можно из шторки или уведомления</string>
+
+    <!-- The main button -->
+    <string name="shepit_home_new_note">Новая заметка</string>
+    <string name="shepit_home_save">Сохранить</string>
+    <string name="shepit_home_cancel">Отменить запись</string>
+    <string name="shepit_home_allow_microphone">Разрешить микрофон</string>
+    <string name="shepit_home_choose_folder">Выбрать папку</string>
+    <string name="shepit_home_microphone_denied">Разреши Shepit микрофон в разделе «Разрешения»</string>
+
+    <!-- Today's notes -->
+    <string name="shepit_home_today">Сегодня</string>
+    <plurals name="shepit_home_today_count">
+        <item quantity="one">Сегодня · {count} заметка</item>
+        <item quantity="few">Сегодня · {count} заметки</item>
+        <item quantity="many">Сегодня · {count} заметок</item>
+        <item quantity="other">Сегодня · {count} заметки</item>
+    </plurals>
+    <string name="shepit_home_today_empty">Сегодня заметок ещё не было</string>
+    <string name="shepit_home_note_saved">Сохранено</string>
+    <string name="shepit_home_note_transcribing">Расшифровка</string>
+    <string name="shepit_home_note_saving">Сохраняю</string>
+    <string name="shepit_home_note_waiting_network">Ждёт сети</string>
+    <string name="shepit_home_note_will_retry">Будет повтор</string>
+    <string name="shepit_home_note_waiting_folder">Ждёт папку</string>
+    <string name="shepit_home_note_not_transcribed">Не расшифровано</string>
+    <string name="shepit_home_note_audio_kept">Аудио сохранено. Текст появится после расшифровки.</string>
+    <string name="shepit_home_note_see_queue">Что пошло не так, видно в очереди.</string>
+
+    <!-- Waiting for the network -->
+    <plurals name="shepit_home_network_count">
+        <item quantity="one">{count} запись в очереди</item>
+        <item quantity="few">{count} записи в очереди</item>
+        <item quantity="many">{count} записей в очереди</item>
+        <item quantity="other">{count} записи в очереди</item>
+    </plurals>
+    <string name="shepit_home_network_body">Аудио лежит на телефоне и уйдёт, как только появится связь.</string>
+    <string name="shepit_home_retry">Повторить</string>
+    <string name="shepit_home_queue">Очередь</string>
+
+    <!-- Folder unavailable -->
+    <plurals name="shepit_home_folder_count">
+        <item quantity="one">{count} заметка ждёт папку</item>
+        <item quantity="few">{count} заметки ждут папку</item>
+        <item quantity="many">{count} заметок ждут папку</item>
+        <item quantity="other">{count} заметки ждут папку</item>
+    </plurals>
+    <plurals name="shepit_home_folder_body">
+        <item quantity="one">Она уже расшифрована. Выбери папку заново, и файл запишется без повторной расшифровки.</item>
+        <item quantity="few">Они уже расшифрованы. Выбери папку заново, и файлы запишутся без повторной расшифровки.</item>
+        <item quantity="many">Они уже расшифрованы. Выбери папку заново, и файлы запишутся без повторной расшифровки.</item>
+        <item quantity="other">Они уже расшифрованы. Выбери папку заново, и файлы запишутся без повторной расшифровки.</item>
+    </plurals>
+    <string name="shepit_home_share">Поделиться</string>
+
+    <!-- Saved -->
+    <string name="shepit_home_saved_title">Заметка сохранена</string>
+
+    <!-- Entry rows -->
+    <string name="shepit_home_entry_notes">Голосовые заметки</string>
+    <string name="shepit_home_entry_notes_queue_empty">{folder} · очередь пуста</string>
+    <string name="shepit_home_entry_notes_queue">{folder} · в очереди: {count}</string>
+    <string name="shepit_home_entry_notes_no_folder">Папка не выбрана</string>
+    <string name="shepit_home_entry_keyboard">Клавиатура</string>
+    <string name="shepit_home_keyboard_on">Включена</string>
+    <string name="shepit_home_keyboard_not_selected">Включена, но не выбрана</string>
+    <string name="shepit_home_keyboard_off">Выключена. Включить в настройках системы</string>
+    <string name="shepit_home_entry_provider">Провайдер</string>
+    <string name="shepit_home_provider_with_model">{provider} · {model}</string>
+</resources>

@@ -3,7 +3,6 @@
      (mockups/ui/index.html, section 03). -->
 <resources>
     <string name="shepit_voice_notes_title">Голосовые заметки</string>
-    <string name="shepit_voice_notes_entry_summary">Папка для заметок, запуск записи, очередь</string>
     <string name="shepit_notes_back">Назад</string>
 
     <string name="shepit_notes_empty_title">Выбери папку для заметок</string>

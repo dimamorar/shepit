@@ -135,4 +135,15 @@ While a capture session is starting or running, `CaptureHooks.ownsDictation()` i
 
 Not taken over, so they keep upstream's behaviour with the setting on: push-to-talk holds (they start through `onPushToTalkDown`, not the tap), instant recording (every keyboard open would leave a microphone running after it closes), the live prompt, and continuing an interrupted recording.
 
+### The home screen
+
+Built in `dictate/capture/ui/home/` (Beads `shepit-cf8.7`). It reads shared state and owns none.
+
+| Symbol | What it is |
+|---|---|
+| `ShepitHomeRoutes.Home` | The route the app starts on once the keyboard is set up (deep link `ui://florisboard/shepit/home`). `FlorisAppActivity` picks it as the start destination; `Routes.AppNavHost` registers it through `shepitHomeDestinations()`. Before setup the app still starts on upstream's setup screen, which ends on upstream's settings home; the next start opens the home screen. First run will navigate here. |
+| `ShepitHomeScreen` | The screen. State from `CaptureStatusNotifier.status`; today's notes from `VoiceNotes.observeQueue` and `observeRecentNotes` (never the notes folder). "New note" opens `CaptureTrampolineActivity.intent(context, CaptureMode.NOTE)`, the one start path; "Save" and cancel are `CaptureCoordinator.stop` and `.cancel`. A recording started from the keyboard or the tile shows because it is the same service and the same status. |
+| `HomeModel` | Plain Kotlin: status, queue, recent notes and the clock in; headline, line under it, card, today's rows, timer and button out. Unit-tested. |
+| `HomeWaveform` | The recording screen's waveform: upstream's `DictateController.audioPeak` (the 20 Hz level the keyboard's waveform reads) through upstream's `WaveformTrace`. A capture recording is upstream's recording, so the level is there without a hook or a second recorder. |
+
 Requirements, edge cases and acceptance scenarios: [spec.md](spec.md).
