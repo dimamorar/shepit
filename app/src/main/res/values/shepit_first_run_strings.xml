@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shepit: the first run (dictate/capture/ui/firstrun), mockup section 01. Placeholders in braces are filled by
+     stringRes(); keep them in every translation. A "_italic" string is the word of its headline set in italics; it
+     must appear in the headline exactly as written there (FirstRunModelTest checks it). -->
+<resources>
+    <!-- Welcome (01 · 1) -->
+    <string name="shepit_first_run_welcome_title">Say it out loud. Shepit does the rest</string>
+    <string name="shepit_first_run_welcome_title_italic">the rest</string>
+    <string name="shepit_first_run_welcome_body">Dictation in any app, and voice notes straight into Obsidian.</string>
+    <string name="shepit_first_run_welcome_sample_meta">Today, 14:32 · Inbox</string>
+    <string name="shepit_first_run_welcome_sample_note">Call Oleg about the contract before Friday and forward the edits to section two.</string>
+    <string name="shepit_first_run_start">Start</string>
+    <string name="shepit_first_run_all_set">I have everything set up</string>
+
+    <!-- Every step -->
+    <string name="shepit_first_run_step">Step {number} of {total}</string>
+    <string name="shepit_first_run_next">Next</string>
+    <string name="shepit_first_run_skip">Skip</string>
+    <string name="shepit_first_run_item_done">Done</string>
+    <string name="shepit_first_run_allowed">Allowed</string>
+    <string name="shepit_first_run_allow">Allow</string>
+
+    <!-- Keyboard (01 · 2) -->
+    <string name="shepit_first_run_keyboard_title">Turn on the Shepit keyboard</string>
+    <string name="shepit_first_run_keyboard_title_italic">Shepit</string>
+    <string name="shepit_first_run_keyboard_body">It dictates into any field. Keep your usual keyboard as the main one and switch to Shepit when you need it.</string>
+    <string name="shepit_first_run_keyboard_enable_title">Enable in settings</string>
+    <string name="shepit_first_run_keyboard_enable_subtitle">Opens the system keyboard settings</string>
+    <string name="shepit_first_run_keyboard_enable">Enable</string>
+    <string name="shepit_first_run_keyboard_select_title">Make it the current keyboard</string>
+    <string name="shepit_first_run_keyboard_select_subtitle">Opens the system list of keyboards</string>
+    <string name="shepit_first_run_keyboard_select">Choose</string>
+
+    <!-- Permissions (01 · 3) -->
+    <string name="shepit_first_run_permissions_title">Let it hear you</string>
+    <string name="shepit_first_run_permissions_title_italic">hear</string>
+    <string name="shepit_first_run_permissions_body">The audio goes only to the provider you choose. Once a note is saved, its audio is deleted from the phone.</string>
+    <string name="shepit_first_run_microphone_title">Microphone</string>
+    <string name="shepit_first_run_microphone_subtitle">Only while recording</string>
+    <string name="shepit_first_run_notifications_title">Notifications</string>
+    <string name="shepit_first_run_notifications_subtitle">The \"Save\" button on the lock screen</string>
+    <string name="shepit_first_run_notifications_denied">Allow notifications for Shepit in the system settings</string>
+
+    <!-- Provider (01 · 4) -->
+    <string name="shepit_first_run_provider_title">Who will transcribe</string>
+    <string name="shepit_first_run_provider_title_italic">transcribe</string>
+    <string name="shepit_first_run_provider_body">Shepit works with your own key. You can change the provider and the model later.</string>
+    <string name="shepit_first_run_provider_choose">Choose a provider</string>
+    <string name="shepit_first_run_key_label">API key</string>
+    <string name="shepit_first_run_key_placeholder">Paste your key here</string>
+    <string name="shepit_first_run_key_paste">Paste</string>
+    <string name="shepit_first_run_key_clipboard_empty">The clipboard is empty. Copy the key on the provider\'s page first.</string>
+    <string name="shepit_first_run_key_checking">Checking the key…</string>
+    <string name="shepit_first_run_key_works">Key works</string>
+    <string name="shepit_first_run_key_saved">Key saved</string>
+    <string name="shepit_first_run_key_get">Get a key</string>
+    <string name="shepit_first_run_provider_other">Other ways</string>
+
+    <!-- Folder (01 · 5) -->
+    <string name="shepit_first_run_folder_title">Where notes go</string>
+    <string name="shepit_first_run_folder_title_italic">notes</string>
+    <string name="shepit_first_run_folder_body">A folder inside your Obsidian vault. Shepit only adds new files and never touches the ones there.</string>
+    <string name="shepit_first_run_folder_none_title">No folder chosen</string>
+    <string name="shepit_first_run_folder_none_subtitle">Opens the system folder picker</string>
+    <string name="shepit_first_run_folder_choose">Choose</string>
+    <string name="shepit_first_run_folder_change">Change</string>
+    <string name="shepit_first_run_folder_choose_again">Choose again</string>
+    <string name="shepit_first_run_folder_checking">Checking…</string>
+    <string name="shepit_first_run_folder_sample_note">Call Oleg about the contract before Friday.</string>
+
+    <!-- Quick launch (01 · 6) -->
+    <string name="shepit_first_run_quick_title">Record in one tap</string>
+    <string name="shepit_first_run_quick_title_italic">one</string>
+    <string name="shepit_first_run_quick_body">From the lock screen, without unlocking and without opening the app.</string>
+    <string name="shepit_first_run_tile_subtitle">Swipe down and one tap</string>
+    <string name="shepit_first_run_done">Done</string>
+    <string name="shepit_first_run_later">I\'ll add it later</string>
+</resources>

@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shepit: первый запуск (dictate/capture/ui/firstrun), раздел 01 макета. Плейсхолдеры в фигурных скобках
+     сохраняются; слово из строки "_italic" должно стоять в заголовке ровно так. -->
+<resources>
+    <string name="shepit_first_run_welcome_title">Скажи вслух. Остальное сделает Shepit</string>
+    <string name="shepit_first_run_welcome_title_italic">Остальное</string>
+    <string name="shepit_first_run_welcome_body">Диктовка в любом приложении и голосовые заметки сразу в Obsidian.</string>
+    <string name="shepit_first_run_welcome_sample_meta">Сегодня, 14:32 · Inbox</string>
+    <string name="shepit_first_run_welcome_sample_note">Позвонить Олегу насчёт договора до пятницы и переслать правки по второму разделу.</string>
+    <string name="shepit_first_run_start">Начать</string>
+    <string name="shepit_first_run_all_set">У меня уже всё настроено</string>
+
+    <string name="shepit_first_run_step">Шаг {number} из {total}</string>
+    <string name="shepit_first_run_next">Дальше</string>
+    <string name="shepit_first_run_skip">Пропустить</string>
+    <string name="shepit_first_run_item_done">Готово</string>
+    <string name="shepit_first_run_allowed">Разрешено</string>
+    <string name="shepit_first_run_allow">Разрешить</string>
+
+    <string name="shepit_first_run_keyboard_title">Включи клавиатуру Shepit</string>
+    <string name="shepit_first_run_keyboard_title_italic">Shepit</string>
+    <string name="shepit_first_run_keyboard_body">Она диктует в любое поле. Привычную клавиатуру можно оставить основной и переключаться на Shepit, когда нужно.</string>
+    <string name="shepit_first_run_keyboard_enable_title">Включить в настройках</string>
+    <string name="shepit_first_run_keyboard_enable_subtitle">Откроются системные настройки клавиатур</string>
+    <string name="shepit_first_run_keyboard_enable">Включить</string>
+    <string name="shepit_first_run_keyboard_select_title">Сделать текущей</string>
+    <string name="shepit_first_run_keyboard_select_subtitle">Откроется системный список клавиатур</string>
+    <string name="shepit_first_run_keyboard_select">Выбрать</string>
+
+    <string name="shepit_first_run_permissions_title">Разреши слышать</string>
+    <string name="shepit_first_run_permissions_title_italic">слышать</string>
+    <string name="shepit_first_run_permissions_body">Звук уходит только выбранному провайдеру. После сохранения заметки аудио с телефона удаляется.</string>
+    <string name="shepit_first_run_microphone_title">Микрофон</string>
+    <string name="shepit_first_run_microphone_subtitle">Только пока идёт запись</string>
+    <string name="shepit_first_run_notifications_title">Уведомления</string>
+    <string name="shepit_first_run_notifications_subtitle">Кнопка «Сохранить» на экране блокировки</string>
+    <string name="shepit_first_run_notifications_denied">Разреши Shepit уведомления в настройках системы</string>
+
+    <string name="shepit_first_run_provider_title">Кто будет расшифровывать</string>
+    <string name="shepit_first_run_provider_title_italic">расшифровывать</string>
+    <string name="shepit_first_run_provider_body">Shepit работает с твоим ключом. Провайдера и модель можно сменить позже.</string>
+    <string name="shepit_first_run_provider_choose">Выбрать провайдера</string>
+    <string name="shepit_first_run_key_label">Ключ API</string>
+    <string name="shepit_first_run_key_placeholder">Вставь ключ сюда</string>
+    <string name="shepit_first_run_key_paste">Вставить</string>
+    <string name="shepit_first_run_key_clipboard_empty">Буфер обмена пуст. Сначала скопируй ключ на странице провайдера.</string>
+    <string name="shepit_first_run_key_checking">Проверяю ключ…</string>
+    <string name="shepit_first_run_key_works">Ключ работает</string>
+    <string name="shepit_first_run_key_saved">Ключ сохранён</string>
+    <string name="shepit_first_run_key_get">Получить ключ</string>
+    <string name="shepit_first_run_provider_other">Другие способы</string>
+
+    <string name="shepit_first_run_folder_title">Куда класть заметки</string>
+    <string name="shepit_first_run_folder_title_italic">заметки</string>
+    <string name="shepit_first_run_folder_body">Папка внутри хранилища Obsidian. Shepit только добавляет новые файлы и не трогает существующие.</string>
+    <string name="shepit_first_run_folder_none_title">Папка не выбрана</string>
+    <string name="shepit_first_run_folder_none_subtitle">Откроется системный выбор папки</string>
+    <string name="shepit_first_run_folder_choose">Выбрать</string>
+    <string name="shepit_first_run_folder_change">Сменить</string>
+    <string name="shepit_first_run_folder_choose_again">Выбрать заново</string>
+    <string name="shepit_first_run_folder_checking">Проверяю…</string>
+    <string name="shepit_first_run_folder_sample_note">Позвонить Олегу насчёт договора до пятницы.</string>
+
+    <string name="shepit_first_run_quick_title">Запись в одно касание</string>
+    <string name="shepit_first_run_quick_title_italic">одно</string>
+    <string name="shepit_first_run_quick_body">С экрана блокировки, без разблокировки и без приложения.</string>
+    <string name="shepit_first_run_tile_subtitle">Свайп вниз и одно касание</string>
+    <string name="shepit_first_run_done">Готово</string>
+    <string name="shepit_first_run_later">Добавлю позже</string>
+</resources>

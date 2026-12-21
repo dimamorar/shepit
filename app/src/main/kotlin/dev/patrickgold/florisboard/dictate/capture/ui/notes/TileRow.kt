@@ -112,7 +112,7 @@ private fun hasMicrophone(context: Context): Boolean =
 
 /** The system dialog that offers to add the tile. The app must be in front, which it is on this screen. */
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-private fun requestAddTile(context: Context, settings: CaptureSettings, onError: () -> Unit) {
+internal fun requestAddTile(context: Context, settings: CaptureSettings, onError: () -> Unit) {
     val statusBar = context.getSystemService(StatusBarManager::class.java)
     if (statusBar == null) {
         onError()
