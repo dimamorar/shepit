@@ -173,6 +173,7 @@ class FlorisApplication : Application() {
         extensionManager.value.init()
         clipboardManager.value.initializeForContext(this)
         DictionaryManager.init(this)
+        dev.patrickgold.florisboard.dictate.capture.VoiceNotes.onAppStart(this)
     }
 
     private inner class BootComplete : BroadcastReceiver() {

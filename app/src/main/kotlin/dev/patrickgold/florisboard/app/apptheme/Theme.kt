@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import dev.patrickgold.florisboard.app.AppTheme
 import dev.patrickgold.florisboard.app.FlorisPreferenceStore
+import dev.patrickgold.florisboard.dictate.capture.ui.theme.ShepitSettingsTheme
 import dev.patrickgold.jetpref.datastore.model.collectAsState
 import org.florisboard.lib.color.neutralDynamicColorScheme
 import org.florisboard.lib.color.systemAccentOrDefault
@@ -91,9 +92,6 @@ fun FlorisAppTheme(
         }
     }
 
-    MaterialTheme(
-        colorScheme = colors,
-        typography = Typography,
-        content = content,
-    )
+    // Shepit: palette, type and tokens come from Shepit's theme (docs/shepit/upstream.md, ledger).
+    ShepitSettingsTheme(theme = theme, upstreamColorScheme = colors, content = content)
 }

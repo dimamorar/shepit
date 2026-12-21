@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shepit mark: three bars over a line. Geometry from the mockup (mockups/ui/index.html, symbol "mark"). Single colour; tint it where it is used. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M6.2,4h0a1.7,1.7 0,0 1,1.7,1.7v7.1a1.7,1.7 0,0 1,-1.7,1.7h0a1.7,1.7 0,0 1,-1.7,-1.7v-7.1a1.7,1.7 0,0 1,1.7,-1.7zM12,4h0a1.7,1.7 0,0 1,1.7,1.7v7.1a1.7,1.7 0,0 1,-1.7,1.7h0a1.7,1.7 0,0 1,-1.7,-1.7v-7.1a1.7,1.7 0,0 1,1.7,-1.7zM17.8,4h0a1.7,1.7 0,0 1,1.7,1.7v7.1a1.7,1.7 0,0 1,-1.7,1.7h0a1.7,1.7 0,0 1,-1.7,-1.7v-7.1a1.7,1.7 0,0 1,1.7,-1.7zM6.1,16.8h11.8a1.6,1.6 0,0 1,1.6,1.6v0a1.6,1.6 0,0 1,-1.6,1.6h-11.8a1.6,1.6 0,0 1,-1.6,-1.6v0a1.6,1.6 0,0 1,1.6,-1.6z" />
+</vector>

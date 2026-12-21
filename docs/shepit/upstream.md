@@ -43,18 +43,25 @@ Every two to four weeks, or when an upstream fix is wanted.
 
 `AGENTS.md`, `CLAUDE.md`, `docs/shepit/`, `mockups/`, `.beads/`, `.github/workflows/ci.yml`, `tools/release-key-setup.sh`.
 
+In the app: code under `app/src/main/kotlin/dev/patrickgold/florisboard/dictate/capture/` and its tests, resources named `shepit_*` (drawables, fonts, colours), and the licence entries `app/src/main/config/libraries/shepit-*.json` and `app/src/main/config/licenses/shepit-*.json`.
+
 ### Modified upstream source files
 
 Add a row for each upstream file a PR edits: the file, the hook, and how to re-apply it after a conflict.
 
 | File | Hook | Re-apply after a conflict |
 |---|---|---|
-| `app/build.gradle.kts` | `applicationId = "dev.morar.shepit"` (owner, 2026-12-20). | Take upstream's file, set `applicationId` in `defaultConfig` back to `dev.morar.shepit`. |
+| `app/build.gradle.kts` | `applicationId = "dev.morar.shepit"` (owner, 2026-12-20). `implementation(libs.androidx.work.runtime)` after `androidx.window.core` (WorkManager, for the voice-note queue). | Take upstream's file, set `applicationId` in `defaultConfig` back to `dev.morar.shepit`, and put the WorkManager line and its comment back. |
+| `gradle/libs.versions.toml` | `androidx-work` version and `androidx-work-runtime` library (WorkManager, for the voice-note queue). | Take upstream's file, put both lines back next to `androidx-window`. |
 | `app/src/main/res/values*/strings.xml` | `app_name` is `Shepit` in the default file and in every locale that overrides it. | Take upstream's file, set `app_name` back to `Shepit`. Grep for `name="app_name"` to catch a new locale. |
 | `app/src/main/res/values/strings_dont_translate.xml` | `app_name_full` is `Shepit`, and its comment says so. | Take upstream's file, set `app_name_full` back to `Shepit`. |
 | `app/src/debug/res/values/strings.xml`, `app/src/beta/res/values/strings.xml` | `floris_app_name` is `Shepit Debug` / `Shepit Beta`. | Take upstream's file, put `Shepit` back in place of `Dictate`. |
 | `app/src/main/kotlin/dev/patrickgold/florisboard/app/settings/advanced/RestoreScreen.kt` | `Restore.PACKAGE_NAME = "dev.morar.shepit"`, so Shepit's own backups restore without the third-party warning. | Take upstream's file, set the constant back to `dev.morar.shepit`. |
 | `app/src/androidTest/kotlin/dev/patrickgold/florisboard/ExampleInstrumentedTest.kt` | Expects package `dev.morar.shepit`. | Take upstream's file, put `dev.morar.shepit` back in the assertion. |
+| `app/src/main/kotlin/dev/patrickgold/florisboard/FlorisApplication.kt` | One line at the end of `init()`: `dev.patrickgold.florisboard.dictate.capture.VoiceNotes.onAppStart(this)`, so the voice-note queue recovers after a crash. | Take upstream's file, put the line back as the last statement of `init()`. |
+| `app/src/main/kotlin/dev/patrickgold/florisboard/app/apptheme/Theme.kt` | `FlorisAppTheme` ends in `ShepitSettingsTheme(theme = theme, upstreamColorScheme = colors, content = content)` instead of `MaterialTheme(...)`, plus its import. The settings app takes Shepit's palette and type. | Take upstream's file, then replace its closing `MaterialTheme(...)` call with the Shepit call again. |
+| `app/src/main/res/mipmap-anydpi-v26/app_icon.xml`, `app_icon_round.xml` | The three layers point at `@color/shepit_launcher_background`, `@drawable/shepit_launcher_foreground`, `@drawable/shepit_launcher_monochrome`. | Take ours. |
+| `app/src/main/res/values/themes.xml` | `FlorisAppTheme.Splash`: background `@color/shepit_paper`, icon background `@color/shepit_launcher_background`, icon `@drawable/shepit_launcher_foreground`. `FlorisAppTheme`: window and colour background `@color/shepit_paper`. | Take upstream's file, then point those five items at the Shepit resources again. |
 
 ## Upstream parts outside Shepit's scope
 
