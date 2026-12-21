@@ -1,0 +1,16 @@
+{
+  "uniqueId": "shepit-onest",
+  "artifactVersion": "2.001",
+  "name": "Onest",
+  "description": "Interface typeface of Shepit. Shipped unmodified: Onest[wght].ttf, the variable font.",
+  "developers": [
+    {
+      "name": "The Onest Project Authors",
+      "organisationUrl": "https://github.com/simpals/onest"
+    }
+  ],
+  "website": "https://github.com/simpals/onest",
+  "licenses": [
+    "shepit-onest-ofl"
+  ]
+}
