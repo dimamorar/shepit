@@ -162,7 +162,7 @@ jobs:
           set -euo pipefail
           set_count=0
           for value in "$KEYSTORE_BASE64" "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD"; do
-            [[ -n "$value" ]] && set_count=$((set_count + 1))
+            if [[ -n "$value" ]]; then set_count=$((set_count + 1)); fi
           done
           if (( set_count == 0 )); then
             echo "::notice title=Publishing skipped::The release signing secrets are not set, so the release APK is built unsigned and not published. Run tools/release-key-setup.sh once to set them."
@@ -306,7 +306,7 @@ jobs:
             # 4. delete leftovers of earlier failed runs: they stay listed, harmless.
             # 5. title and notes: the new APK under the previous title, so Obtainium sees no update
             #    until the next run.
-            # 6. moving the tag (below): the release page names the previous commit.
+            # 6. moving the tag (below): a warning; the release page names the previous commit.
             staged="shepit-build-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.apk"
             cp "dist/$ASSET" "dist/$staged"
             gh release upload "$TAG" "dist/$staged"
@@ -324,6 +324,10 @@ jobs:
           fi
 
           # The tag follows the build, so the release page names the commit the APK was built from.
-          # A release's target is only used when its tag does not exist yet, so the ref is moved.
-          gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true > /dev/null
+          # A release's target is only used when its tag does not exist yet, so the ref is moved. The
+          # APK, title and notes are already updated at this point, so a refusal only leaves the tag
+          # behind (the notes name the right commit) and is reported without failing the run.
+          if ! gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true > /dev/null; then
+            echo "::warning title=Tag not moved::$TAG still points at an earlier commit; the APK, title and notes are from $GITHUB_SHA."
+          fi
           echo "::notice title=Published::$VERSION is at $link"
