@@ -119,7 +119,8 @@ class FlorisAppActivity : ComponentActivity() {
         appContext.preferenceStoreLoaded.collectIn(lifecycleScope) { loaded ->
             if (!loaded || isModelLoaded.getAndSet(true)) return@collectIn
             // Check if android 13+ is running and the NotificationPermission is not set
-            if (AndroidVersion.ATLEAST_API33_T &&
+            if (!dev.patrickgold.florisboard.dictate.capture.ui.firstrun.FirstRunGate.resolve(this@FlorisAppActivity) && // Shepit: first run decided first; no reset once it is over
+                AndroidVersion.ATLEAST_API33_T &&
                 prefs.internal.notificationPermissionState.get() == NotificationPermissionState.NOT_SET
             ) {
                 // update pref value to show the setup screen again
@@ -188,7 +189,7 @@ class FlorisAppActivity : ComponentActivity() {
         // would rebuild the graph and reset the back stack (which is why finishing setup used to drop
         // any onward navigation). Completing setup navigates explicitly instead.
         val startDestination = remember {
-            if (isImeSetUp) dev.patrickgold.florisboard.dictate.capture.ui.home.ShepitHomeRoutes.Home::class else Routes.Setup.Screen::class // Shepit: home screen
+            dev.patrickgold.florisboard.dictate.capture.ui.firstrun.FirstRunGate.startDestination(this@FlorisAppActivity) // Shepit: first run, then the home screen
         }
 
         // After the onboarding's optional floating-button step finishes setup, jump on to the

@@ -21,7 +21,7 @@ Decided by the agent on 2026-12-20, under that last rule. Any of these can chang
 - **Type.** Onest for the interface, Source Serif 4 for note text and the italic word in headlines. Both ship inside the app.
 - **Mark and icon.** Three bars over a line, on an ink background, with the line in the accent colour. The single-colour mark is used for the tile, the notification and the themed icon.
 - **Recent notes on the home screen.** Kept. The app stores the text of the last 20 notes in its own storage; it still never reads or rewrites files in the notes folder.
-- **First run.** Built, after the other screens work.
+- **First run.** Built after the other screens (`shepit-cf8.8`); its own choices are under "First run" below.
 - **Widget.** Sizes 2×1 and 2×2 ship first, after the tile. 1×1 and 4×1 stay in the mockup for later.
 - **Widget editor.** Two settings: the look (light, dark, as wallpaper) and what to show (last note, queue count).
 - **"Saved" notification.** Shown, and removed by itself after a few seconds.
@@ -106,6 +106,24 @@ Built from the mockup's sections 04 and 05 (Beads task `shepit-cf8.4`), in `dict
 - **Editor.** The sample is the widget itself, drawn from the same views the launcher gets, over the mockup's wallpaper, and it does not react to touch. "Done" keeps the choice; the cross and Back leave the settings as they were. Closing the editor of a new widget without "Done" keeps the widget with the default settings, instead of the platform's usual removal.
 - **Picker preview.** On Android 12 and later the picker shows the layout itself in the light look, with a sample folder ("Inbox") and the mockup's sample note.
 - **Launch-card row.** "Widget" with the mockup's `layout-grid` icon and "A button on the home screen". "Add" opens the launcher's pin dialog with the capsule, the button the row names; the card is added from the picker. "Added" is the green chip while at least one widget of either size is placed (the app can ask the system). Without a pin dialog the subtitle says how to add it by hand and there is no button.
+
+### First run
+
+Built from the mockup's section 01 (Beads task `shepit-cf8.8`), in `dictate/capture/ui/firstrun/`. `FirstRun` is the one decision of what shows and where each button leads, and is unit-tested. Choices the mockup does not settle, made by the agent:
+
+- **Who sees it.** A fresh install. An app that was already set up does not see it after the update: upstream's setup was finished, or a notes folder or a provider key is saved. That is decided once, on the first start of this build, and stored.
+- **Where it ends.** On the home screen, whatever was skipped. Every skipped part stays on the home screen and in the Voice notes section: the keyboard row, "Allow microphone", the provider row, "Choose folder", the tile and widget rows; notifications are asked again by the background-recording switch, and are in the app's system page.
+- **A step already done.** Passed over when moving forward: a keyboard enabled before the app was opened does not cost a screen. The bar and "Step 3 of 5" keep each step's own place, so the numbers do not shift. A step answered while it is on screen (after a system dialog, or a process death) stays on screen, shown as done; the user moves on with "Next". It does not move on by itself, so a check mark is seen before the screen changes.
+- **"Next" on a step not done.** Moves on, like "Skip". A step answered shows no "Skip"; its line keeps its place, so the main button does not move.
+- **Back.** System back goes one step back, to a step done or skipped as it is now, and from step 1 to the welcome screen; from there it leaves the app, and the next start opens the welcome screen again. Going forward from a step reached by going back passes over the steps skipped after it.
+- **Emphasis.** Inside a step, the first action still to do has the ink button; on the keyboard step its card also has the mockup's ink outline. A done action shows the green check (keyboard) or a green "Allowed" / "Added" chip.
+- **Keyboard.** "Make it the current keyboard" has no button until Shepit is enabled: the system picker lists only enabled keyboards. As upstream's setup does, the app comes back to the front by itself once Shepit is enabled in the system list.
+- **Permissions.** A refusal after which Android no longer shows its dialog opens the app's system page with a toast, as the home screen does for the microphone; now for notifications too. The notification answer is stored where upstream's setup stores it.
+- **Provider.** The picker is upstream's list of transcription providers that take a key; Dictate Cloud, on-device, Ollama, a server of one's own and Azure (which needs its own endpoint) are under "Other ways", upstream's provider settings. Groq is preselected, as upstream's setup recommends it, unless another listed provider is already active. The key is checked when it is pasted, or typed and confirmed with the keyboard's Done; only a key that passes is saved and made active. A failure shows upstream's advice and the provider's own words in the error red, with a warning sign. A provider picked from the list that already holds a key becomes active at once. "Get a key" opens the provider's key page. The key shows its first eight characters, then dots, as in the mockup.
+- **Folder.** Before a folder is chosen: "No folder chosen" with an ink "Choose". Chosen: the Voice notes section's path and its "Writable" line, green; a folder that cannot take notes shows amber with the section's wording. The sample file is shown before and after choosing, with the current time.
+- **Quick launch.** The tile's subtitle is the mockup's "Swipe down and one tap"; the widget's is the Voice notes row's. Either one added answers the step. Where Android has no dialog for one of them, its card says how to add it by hand, as in the section.
+- **Welcome.** The note card and the capsule are drawn, not an image; the capsule's wave moves. Its ember is the picture of a recording, the one thing ember means.
+- **Layout.** The footer sits below the content rather than over it, so long text and a large font scroll instead of hiding behind the button. The progress bar sits under the status bar.
 
 ## References
 

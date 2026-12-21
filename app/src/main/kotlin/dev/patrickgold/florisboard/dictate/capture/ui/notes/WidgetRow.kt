@@ -77,14 +77,14 @@ internal fun WidgetRow() {
     }
 }
 
-private fun canPin(context: Context): Boolean =
+internal fun canPin(context: Context): Boolean =
     runCatching { AppWidgetManager.getInstance(context)?.isRequestPinAppWidgetSupported == true }.getOrDefault(false)
 
 /**
  * The launcher's dialog that places the capsule. The app must be in front, which it is on this screen. Once
  * placed, the system's update broadcast marks the widget placed and draws it.
  */
-private fun requestPin(context: Context): Boolean = runCatching {
+internal fun requestPin(context: Context): Boolean = runCatching {
     AppWidgetManager.getInstance(context)
         ?.requestPinAppWidget(CaptureWidgets.component(context, WidgetSize.CAPSULE), null, null) == true
 }.getOrDefault(false)

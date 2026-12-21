@@ -13,21 +13,23 @@ package dev.patrickgold.florisboard.dictate.capture.ui.home
 import androidx.navigation.NavGraphBuilder
 import dev.patrickgold.florisboard.app.Deeplink
 import dev.patrickgold.florisboard.app.composableWithDeepLink
+import dev.patrickgold.florisboard.dictate.capture.ui.firstrun.firstRunDestinations
 import kotlinx.serialization.Serializable
 
 /**
  * Shepit's home screen in upstream's settings navigation. Upstream's `Routes.AppNavHost` calls
- * [shepitHomeDestinations], and `FlorisAppActivity` starts on [Home] once the keyboard is set up; see
- * docs/shepit/upstream.md.
+ * [shepitHomeDestinations], and `FlorisAppActivity` starts on [Home] once the first run is over
+ * (`FirstRunGate.startDestination`); see docs/shepit/upstream.md.
  */
 object ShepitHomeRoutes {
-    /** The screen the app opens on. First run (a later slice) navigates here when it ends. */
+    /** The screen the app opens on once the first run is over; the first run navigates here when it ends. */
     @Serializable
     @Deeplink("shepit/home")
     object Home
 }
 
-/** Registers the home screen. */
+/** Registers the home screen and the first run that leads to it. */
 fun NavGraphBuilder.shepitHomeDestinations() {
     composableWithDeepLink(ShepitHomeRoutes.Home::class) { ShepitHomeScreen() }
+    firstRunDestinations()
 }
