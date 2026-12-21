@@ -247,6 +247,8 @@ dependencies {
     ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.window.core)
+    // Shepit voice-note queue: retries transcription and note writes when the network returns.
+    implementation(libs.androidx.work.runtime)
     implementation(libs.cache4k)
     // GIF search (Klipy): Compose image loading + animated GIF/WebP decoding + OkHttp network fetcher.
     implementation(libs.coil.compose)
