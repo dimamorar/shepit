@@ -224,7 +224,7 @@ class VoiceNoteProcessorTest : FunSpec({
             queued(2, millis = CAPTURED_MILLIS + 400),
         )
         rig.processor.runOnce()
-        rig.folder.files.keys shouldContainExactly listOf("2026-12-21-093005.md", "2026-12-21-093005-2.md")
+        rig.folder.files.keys.toList() shouldContainExactly listOf("2026-12-21-093005.md", "2026-12-21-093005-2.md")
     }
 
     test("only the newest finished items are kept in the queue") {
