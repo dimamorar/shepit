@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shepit colours that resources need. Compose code takes its colours from
+     dev.patrickgold.florisboard.dictate.capture.ui.theme.ShepitPalette, which holds the same values. -->
+<resources>
+    <!-- The window and the splash screen, before Compose draws: paper. -->
+    <color name="shepit_paper">#FFF6F3EC</color>
+    <!-- The launcher icon is the same in the light and the dark theme: ink, paper bars, ember line. -->
+    <color name="shepit_launcher_background">#FF17160F</color>
+    <color name="shepit_launcher_bars">#FFF6F3EC</color>
+    <color name="shepit_launcher_line">#FFFF5A2B</color>
+</resources>

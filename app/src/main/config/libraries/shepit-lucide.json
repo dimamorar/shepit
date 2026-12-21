@@ -1,0 +1,16 @@
+{
+  "uniqueId": "shepit-lucide",
+  "artifactVersion": "1.94.0",
+  "name": "Lucide",
+  "description": "Icons in Shepit's screens and widget, converted to Android vector drawables.",
+  "developers": [
+    {
+      "name": "Lucide Icons and Contributors",
+      "organisationUrl": "https://lucide.dev"
+    }
+  ],
+  "website": "https://github.com/lucide-icons/lucide",
+  "licenses": [
+    "shepit-lucide-isc"
+  ]
+}
