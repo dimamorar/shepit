@@ -29,7 +29,7 @@ Every two to four weeks, or when an upstream fix is wanted.
 |---|---|
 | `README.md` | Describes Shepit. Upstream edits its own README often; take ours and skim theirs for news. |
 | `SECURITY.md` | Upstream's routes reports to the upstream maintainer. |
-| `.gitignore` | Shepit appends Beads entries at the end; keep both sides. |
+| `.gitignore` | Shepit appends Beads entries at the end and `*.p12` to the keystore entries; keep both sides. |
 
 ### Deleted: keep deleted
 

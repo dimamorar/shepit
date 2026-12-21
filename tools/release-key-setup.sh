@@ -5,6 +5,10 @@
 #
 # Everything above the "STAGES" marker is the wizard library: do not hand-edit
 # it. Author the per-step stages below the marker.
+#
+# Not every library helper is used, and the stages override banner(): SC2317 flags those as
+# unreachable.
+# shellcheck disable=SC2317
 
 set -euo pipefail
 
@@ -111,7 +115,7 @@ ask() {
   current=$(_existing "$key" || true)
   # Readline needs the colour codes wrapped in \001..\002 to place the cursor.
   p="  $s$BOLD$e$prompt$s$RESET$e "
-  [[ -n "$current" ]] && p+="$s$DIM$e[Enter keeps current]$s$RESET$e "
+  [[ -n "$current" ]] && p+="$s$DIM${e}[Enter keeps current]$s$RESET$e "
   read -e -r -p "$p" input || rc=1
   if (( rc )) && [[ -z "$input" ]]; then return 1; fi
   [[ -z "$input" && -n "$current" ]] && input="$current"
@@ -230,11 +234,40 @@ TOOL=""            # keytool or openssl
 MODE=""            # create, replace or upload
 KEYSTORE=""
 EXISTING_SECRETS=()
+MISSING_SECRETS=()
+# The keystore password. Never exported: only the keytool and openssl commands that need it get it,
+# each in its own environment as SHEPIT_STOREPASS, and it never appears on a command line.
+STOREPASS=""
+# Temporary files and folders, removed on any exit, including Ctrl-C.
+TMP_PATHS=()
 
 die() { printf '\n  %s✗ %s%s\n\n' "$YELLOW" "$1" "$RESET" >&2; exit 1; }
 ok()  { printf '  %s✓%s %s\n' "$GREEN" "$RESET" "$1"; }
 
-# put_secret NAME reads the value from stdin, so it never appears in a process list.
+cleanup() {
+  if (( ${#TMP_PATHS[@]} )); then rm -rf -- "${TMP_PATHS[@]}"; fi
+}
+on_signal() {
+  cleanup
+  trap - EXIT
+  [[ -t 0 ]] && stty echo 2> /dev/null
+  printf '\n'
+  exit "$1"
+}
+
+# The library's banner promises a browser and saved values; this wizard has neither.
+banner() {
+  _clear
+  printf '\n%s%s  %s%s\n' "$BOLD" "$BLUE" "$1" "$RESET"
+  printf '%s  %s stages%s\n\n' "$DIM" "$TOTAL_STAGES" "$RESET"
+  printf '%s  Creates the key that signs the APKs CI publishes, or finds the one you have,\n' "$DIM"
+  printf '  and puts it into the GitHub secrets of %s. Stop any time with Ctrl-C;\n' "$REPO"
+  printf '  a re-run looks at what already exists and continues from there.%s\n' "$RESET"
+  pause "Ready to start?"
+}
+
+# put_secret NAME reads the value from stdin, so it never appears in a process list. Call it with a
+# redirection, not at the end of a pipeline, so its bookkeeping happens in this shell.
 put_secret() {
   local name="$1"
   gh secret set "$name" --repo "$REPO" > /dev/null || die "Could not set the GitHub secret $name."
@@ -247,26 +280,52 @@ keytool_works() {
   command -v keytool > /dev/null 2>&1 && keytool -help > /dev/null 2>&1
 }
 
-# keystore_opens PATH: the password in SHEPIT_STOREPASS opens PATH and it holds KEY_ALIAS.
+# keystore_opens PATH: STOREPASS opens PATH and it holds KEY_ALIAS.
 keystore_opens() {
+  local out
   if [[ "$TOOL" == keytool ]]; then
-    keytool -list -keystore "$1" -alias "$KEY_ALIAS" -storepass:env SHEPIT_STOREPASS > /dev/null 2>&1
+    SHEPIT_STOREPASS="$STOREPASS" keytool -list -keystore "$1" -storetype PKCS12 -alias "$KEY_ALIAS" \
+      -storepass:env SHEPIT_STOREPASS > /dev/null 2>&1
   else
-    openssl pkcs12 -in "$1" -nokeys -passin env:SHEPIT_STOREPASS 2> /dev/null \
-      | grep -q "friendlyName: ${KEY_ALIAS}\$"
+    out=$(SHEPIT_STOREPASS="$STOREPASS" openssl pkcs12 -in "$1" -nokeys -passin env:SHEPIT_STOREPASS 2> /dev/null) \
+      && grep -q "friendlyName: ${KEY_ALIAS}\$" <<< "$out"
   fi
 }
 
-# show_certificate PATH prints the certificate's subject, expiry and SHA-256 fingerprint. They are
-# public: the same fingerprint is in every signed APK.
-show_certificate() {
+# certificate_der PATH writes the key's certificate to stdout as DER. Binary, so no output format or
+# language of keytool is parsed.
+certificate_der() {
   if [[ "$TOOL" == keytool ]]; then
-    keytool -list -v -keystore "$1" -alias "$KEY_ALIAS" -storepass:env SHEPIT_STOREPASS 2> /dev/null \
-      | grep -E '^(Owner|Valid from|[[:space:]]*SHA256):' | sed 's/^[[:space:]]*/    /'
+    SHEPIT_STOREPASS="$STOREPASS" keytool -exportcert -keystore "$1" -storetype PKCS12 -alias "$KEY_ALIAS" \
+      -storepass:env SHEPIT_STOREPASS 2> /dev/null
   else
-    openssl pkcs12 -in "$1" -nokeys -passin env:SHEPIT_STOREPASS 2> /dev/null \
-      | openssl x509 -noout -subject -enddate -fingerprint -sha256 | sed 's/^/    /'
+    SHEPIT_STOREPASS="$STOREPASS" openssl pkcs12 -in "$1" -nokeys -clcerts -passin env:SHEPIT_STOREPASS 2> /dev/null \
+      | openssl x509 -outform DER 2> /dev/null
   fi
+}
+
+sha256_hex() {
+  if command -v sha256sum > /dev/null 2>&1; then sha256sum | cut -d' ' -f1
+  elif command -v shasum > /dev/null 2>&1; then shasum -a 256 | cut -d' ' -f1
+  else openssl dgst -sha256 -r | cut -d' ' -f1
+  fi
+}
+
+# show_certificate PATH prints the certificate's SHA-256 digest, the same value apksigner prints for
+# every APK CI publishes and CI checks each build against, and its expiry when openssl is there.
+# Both are public. Display only: it never stops the script.
+show_certificate() {
+  local digest expiry
+  if digest=$(certificate_der "$1" | sha256_hex) && [[ "$digest" =~ ^[0-9a-f]{64}$ ]]; then
+    say "  SHA-256 digest: $digest"
+    if command -v openssl > /dev/null 2>&1 \
+      && expiry=$(certificate_der "$1" | openssl x509 -inform DER -noout -enddate 2> /dev/null); then
+      say "  Valid until:    ${expiry#notAfter=}"
+    fi
+  else
+    warn "Could not read the certificate to show it. The key itself is not affected."
+  fi
+  return 0
 }
 
 # password_is_usable PW: printable ASCII without spaces, at least 12 characters. ASCII because the
@@ -276,34 +335,51 @@ password_is_usable() {
   (( ${#1} >= 12 )) && [[ "$1" != *[^!-~]* ]]
 }
 
+# in_git_work_tree PATH: PATH, or the nearest folder above it that exists, is inside a git work tree.
+in_git_work_tree() {
+  local dir
+  dir=$(dirname "$1")
+  while [[ ! -d "$dir" ]]; do dir=$(dirname "$dir"); done
+  command -v git > /dev/null 2>&1 && git -C "$dir" rev-parse --is-inside-work-tree > /dev/null 2>&1
+}
+
+# create_keystore PATH writes a new key to PATH. It is built under a temporary name next to PATH and
+# only renamed into place when complete; the cleanup removes the temporary files on any exit.
 create_keystore() {
-  local target="$1" tmp work
+  local target="$1" dir tmp work
+  dir=$(dirname "$target")
+  # Only a folder made here is restricted to its owner; an existing one is left as it is.
+  [[ -d "$dir" ]] || (umask 077 && mkdir -p "$dir") || die "Cannot create the folder $dir."
   tmp="$target.new.$$"
-  mkdir -p "$(dirname "$target")"
-  chmod 700 "$(dirname "$target")" 2> /dev/null || true
+  work="$tmp.d"
+  TMP_PATHS+=("$tmp" "$work")
   if [[ "$TOOL" == keytool ]]; then
-    (umask 077 && keytool -genkeypair -keystore "$tmp" -storetype PKCS12 -alias "$KEY_ALIAS" \
-      -keyalg RSA -keysize 4096 -sigalg SHA256withRSA -validity "$VALIDITY_DAYS" -dname "$KEY_DNAME" \
-      -storepass:env SHEPIT_STOREPASS -keypass:env SHEPIT_STOREPASS > /dev/null 2>&1) \
-      || { rm -f "$tmp"; die "keytool could not create the key."; }
+    (umask 077 && SHEPIT_STOREPASS="$STOREPASS" keytool -genkeypair -keystore "$tmp" -storetype PKCS12 \
+      -alias "$KEY_ALIAS" -keyalg RSA -keysize 4096 -sigalg SHA256withRSA -validity "$VALIDITY_DAYS" \
+      -dname "$KEY_DNAME" -storepass:env SHEPIT_STOREPASS -keypass:env SHEPIT_STOREPASS > /dev/null 2>&1) \
+      || die "keytool could not create the key."
   else
-    work=$(mktemp -d)
-    # shellcheck disable=SC2064 # expand now: $work is local
-    trap "rm -rf '$work'" EXIT
-    (umask 077 \
-      && openssl req -x509 -newkey rsa:4096 -sha256 -days "$VALIDITY_DAYS" -subj "/$KEY_DNAME" \
-        -keyout "$work/key.pem" -out "$work/cert.pem" -passout env:SHEPIT_STOREPASS > /dev/null 2>&1 \
-      && openssl pkcs12 -export -name "$KEY_ALIAS" -inkey "$work/key.pem" -in "$work/cert.pem" \
-        -passin env:SHEPIT_STOREPASS -out "$tmp" -passout env:SHEPIT_STOREPASS > /dev/null 2>&1) \
-      || { rm -rf "$work" "$tmp"; die "openssl could not create the key."; }
+    (umask 077 && mkdir "$work" \
+      && SHEPIT_STOREPASS="$STOREPASS" openssl req -x509 -newkey rsa:4096 -sha256 -days "$VALIDITY_DAYS" \
+        -subj "/$KEY_DNAME" -keyout "$work/key.pem" -out "$work/cert.pem" \
+        -passout env:SHEPIT_STOREPASS > /dev/null 2>&1 \
+      && SHEPIT_STOREPASS="$STOREPASS" openssl pkcs12 -export -name "$KEY_ALIAS" \
+        -inkey "$work/key.pem" -in "$work/cert.pem" -out "$tmp" \
+        -passin env:SHEPIT_STOREPASS -passout env:SHEPIT_STOREPASS > /dev/null 2>&1) \
+      || die "openssl could not create the key."
     rm -rf "$work"
   fi
+  chmod 600 "$tmp"
   mv "$tmp" "$target"
 }
 
 run_wizard() {
 
 TOTAL_STAGES=5
+
+trap cleanup EXIT
+trap 'on_signal 130' INT
+trap 'on_signal 143' TERM
 
 [[ -t 0 ]] || die "Run this in a terminal: it asks for a password."
 
@@ -326,7 +402,7 @@ else
 fi
 ok "the key will be made with $TOOL"
 for name in "${ALL_SECRETS[@]}"; do
-  grep -qx "$name" <<< "$secret_list" && EXISTING_SECRETS+=("$name")
+  if grep -qx "$name" <<< "$secret_list"; then EXISTING_SECRETS+=("$name"); else MISSING_SECRETS+=("$name"); fi
 done
 pause "Press Enter to continue"
 
@@ -336,14 +412,28 @@ say "The keystore file holds the key. It stays on this machine and must be backe
 read -e -r -p "  Keystore path [$KEYSTORE_DEFAULT]: " KEYSTORE || die "No path given."
 KEYSTORE="${KEYSTORE:-$KEYSTORE_DEFAULT}"
 KEYSTORE="${KEYSTORE/#\~/$HOME}"
+[[ "$KEYSTORE" == /* ]] || KEYSTORE="$PWD/$KEYSTORE"
 [[ -d "$KEYSTORE" ]] && die "$KEYSTORE is a folder; give the path of the file."
 printf '\n'
 
+if in_git_work_tree "$KEYSTORE"; then
+  warn "$KEYSTORE is inside a git work tree."
+  warn "A keystore there is one 'git add' away from being published with the repository."
+  printf '  %sType "inside" to use this path anyway, anything else to stop:%s ' "$YELLOW" "$RESET"
+  reply=""
+  read -r reply || true
+  [[ "$reply" == inside ]] || { say "Nothing changed. Re-run and give a path outside any repository."; exit 0; }
+  printf '\n'
+fi
+
 if [[ -f "$KEYSTORE" ]]; then say "Keystore: found at $KEYSTORE"; else say "Keystore: none at $KEYSTORE"; fi
-if (( ${#EXISTING_SECRETS[@]} )); then
-  say "GitHub secrets already set: ${EXISTING_SECRETS[*]}"
-else
+if (( ${#MISSING_SECRETS[@]} == 0 )); then
+  say "GitHub secrets: all 4 set"
+elif (( ${#EXISTING_SECRETS[@]} == 0 )); then
   say "GitHub secrets: none set yet"
+else
+  say "GitHub secrets set:     ${EXISTING_SECRETS[*]}"
+  say "GitHub secrets missing: ${MISSING_SECRETS[*]}"
 fi
 printf '\n'
 
@@ -359,18 +449,26 @@ replace_gate() {
 if [[ ! -f "$KEYSTORE" && ${#EXISTING_SECRETS[@]} -eq 0 ]]; then
   MODE=create
   say "First run: a new key will be created and put into the GitHub secrets."
-elif [[ -f "$KEYSTORE" && ${#EXISTING_SECRETS[@]} -eq 0 ]]; then
-  say "The keystore exists but CI does not have it yet."
-  confirm "Upload this keystore to the GitHub secrets?" || { say "Nothing changed."; exit 0; }
-  MODE=upload
 elif [[ ! -f "$KEYSTORE" ]]; then
-  warn "CI already has a key, but there is no keystore at this path."
+  warn "CI already has ${#EXISTING_SECRETS[@]} of the 4 secrets, but there is no keystore at this path."
   say "If the keystore is somewhere else, stop now and re-run with its path."
   printf '\n'
   replace_gate
   MODE=replace
+elif (( ${#MISSING_SECRETS[@]} )); then
+  # Complete means all four secrets: with fewer, every run on main fails.
+  if (( ${#EXISTING_SECRETS[@]} )); then
+    warn "CI has only ${#EXISTING_SECRETS[@]} of the 4 secrets, so every run on main fails until all are set."
+    if grep -qx "$SECRET_KEYSTORE" <<< "$secret_list"; then
+      note "  Uploading sets all four from this keystore, replacing $SECRET_KEYSTORE as well."
+    fi
+  else
+    say "The keystore exists but CI does not have it yet."
+  fi
+  confirm "Upload this keystore and set all 4 secrets?" || { say "Nothing changed."; exit 0; }
+  MODE=upload
 else
-  say "Both the keystore and the secrets exist. Nothing needs doing."
+  say "Both the keystore and all 4 secrets exist. Nothing needs doing."
   say "  k  keep everything as it is (default)"
   say "  u  upload this keystore to the secrets again (only if it is the key CI already has)"
   say "  r  replace the key"
@@ -390,8 +488,7 @@ pause "Press Enter to continue"
 stage "Password"
 if [[ "$MODE" == upload ]]; then
   say "Enter the password of the existing keystore. It is not shown and not printed."
-  ask_secret SHEPIT_STOREPASS "Keystore password:" || die "No password given."
-  export SHEPIT_STOREPASS
+  ask_secret STOREPASS "Keystore password:" || die "No password given."
   keystore_opens "$KEYSTORE" || die "This password does not open $KEYSTORE, or it has no key named $KEY_ALIAS."
   ok "the password opens the keystore"
 else
@@ -400,17 +497,16 @@ else
   say "manager now: without it the key is useless."
   password_again=""
   while true; do
-    ask_secret SHEPIT_STOREPASS "New password:" || die "No password given."
-    if ! password_is_usable "$SHEPIT_STOREPASS"; then
+    ask_secret STOREPASS "New password:" || die "No password given."
+    if ! password_is_usable "$STOREPASS"; then
       warn "Use at least 12 printable ASCII characters without spaces."
       continue
     fi
     ask_secret password_again "Repeat it:" || die "No password given."
-    [[ "$SHEPIT_STOREPASS" == "$password_again" ]] && break
+    [[ "$STOREPASS" == "$password_again" ]] && break
     warn "The two entries differ. Try again."
   done
   unset password_again
-  export SHEPIT_STOREPASS
   ok "password set"
 fi
 pause "Press Enter to continue"
@@ -434,12 +530,14 @@ pause "Press Enter to continue"
 # ── 5 ─────────────────────────────────────────────────────────────────────
 stage "GitHub secrets"
 say "Putting the keystore, its password and the key alias into the secrets of $REPO."
-base64 < "$KEYSTORE" | tr -d '\n' | put_secret "$SECRET_KEYSTORE"
-printf '%s' "$SHEPIT_STOREPASS" | put_secret "$SECRET_STORE_PASSWORD"
-printf '%s' "$KEY_ALIAS" | put_secret "$SECRET_ALIAS"
+keystore_base64=$(base64 < "$KEYSTORE" | tr -d '\n') || die "Cannot read $KEYSTORE."
+put_secret "$SECRET_KEYSTORE" < <(printf '%s' "$keystore_base64")
+put_secret "$SECRET_STORE_PASSWORD" < <(printf '%s' "$STOREPASS")
+put_secret "$SECRET_ALIAS" < <(printf '%s' "$KEY_ALIAS")
 # A PKCS#12 keystore has one password for the store and the key.
-printf '%s' "$SHEPIT_STOREPASS" | put_secret "$SECRET_KEY_PASSWORD"
-unset SHEPIT_STOREPASS
+put_secret "$SECRET_KEY_PASSWORD" < <(printf '%s' "$STOREPASS")
+STOREPASS=""
+unset keystore_base64
 
 finish
 say "${BOLD}Back up two things now, somewhere other than this machine${RESET}"

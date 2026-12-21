@@ -6,6 +6,8 @@ name: CI
 # On main (a push or a manual run) it also builds the release APK and, once the signing secrets
 # exist, publishes it as the rolling pre-release `latest-build`, signed with one stable key so each
 # build installs over the previous one. tools/release-key-setup.sh creates the key and the secrets.
+#
+# Actions are pinned to a commit; the comment names the version the commit was tagged with.
 on:
   pull_request:
   push:
@@ -22,23 +24,21 @@ permissions:
   contents: read
 
 jobs:
+  # Every run: pull requests, main, and a manual run on any branch. It never sees the signing secrets.
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    outputs:
-      signed: ${{ steps.signing.outputs.signed }}
-      version: ${{ steps.release.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       # JDK 21, not the 17 in gradle/tools.versions.toml: the unit tests count grapheme clusters with
       # java.text.BreakIterator, which only keeps a joined emoji together from JDK 20 on.
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: temurin
           java-version: 21
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
 
       # The versions live in gradle/tools.versions.toml, the same file the native build script reads.
       - name: Install the NDK and CMake
@@ -51,7 +51,7 @@ jobs:
       # Marian from source and takes several minutes, so both are cached on the files that define them.
       - name: Restore the native libraries
         id: native
-        uses: actions/cache@v4
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             app/libs/*.jar
@@ -78,25 +78,88 @@ jobs:
           :lib:kotlin:test
 
       - name: Upload the debug APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: shepit-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
-      # The release build only runs outside pull requests: secrets never reach a pull request from a
-      # fork, and a pull request has nothing to publish. Upstream's app/build.gradle.kts signs the
-      # release build type when keystore.properties exists at the repository root, so the job writes
-      # that file and the keystore here and deletes both after the build. Neither is ever uploaded.
+      - name: Upload the test reports
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: test-reports
+          path: "**/build/reports/tests/"
+          if-no-files-found: ignore
+
+  # The only job that sees the signing secrets, and it exists only in a run for main: a push, or a
+  # manual run started on main. A pull request, or a manual run on any other branch, skips the whole
+  # job, so no step of such a run has the secrets in its environment and no build code from that
+  # branch runs next to the key.
+  #
+  # Upstream's app/build.gradle.kts signs the release build type when keystore.properties exists at
+  # the repository root, so the job writes that file and the keystore, builds, and deletes both.
+  # Neither is ever uploaded, and nothing from this job reaches a cache: setup-gradle only reads its
+  # cache here, the native libraries are only restored, and the release build runs without Gradle's
+  # build cache and configuration cache, the two places that could keep the signing values on disk.
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      signed: ${{ steps.signing.outputs.signed }}
+      version: ${{ steps.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        with:
+          cache-read-only: true
+
+      - name: Install the NDK and CMake
+        run: |
+          ndk=$(grep '^ndk ' gradle/tools.versions.toml | sed -E 's/.*"(.*)".*/\1/')
+          cmake=$(grep '^cmake ' gradle/tools.versions.toml | sed -E 's/.*"(.*)".*/\1/')
+          echo y | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$ndk" "cmake;$cmake" > /dev/null
+
+      # The build job of this run has just saved them under the same key.
+      - name: Restore the native libraries
+        id: native
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            app/libs/*.jar
+            app/src/main/jniLibs
+          key: native-${{ runner.os }}-${{ hashFiles('tools/fetch-sherpa-onnx.sh', 'tools/bergamot/**', 'gradle/tools.versions.toml') }}
+
+      - name: Fetch sherpa-onnx and build Bergamot
+        if: steps.native.outputs.cache-hit != 'true'
+        run: |
+          tools/fetch-sherpa-onnx.sh
+          tools/bergamot/build-android.sh
+
+      # Without secrets the release APK is still built, unsigned, so main keeps proving that R8 and
+      # the release build type work; it is not published. The certificate's SHA-256 digest is taken
+      # from the keystore here, before the keystore is deleted, so the signature check below can
+      # compare it with the APK's signer. It is public: the same digest is in every signed APK.
       - name: Set up release signing
         id: signing
-        if: github.event_name != 'pull_request'
+        shell: bash
         env:
           KEYSTORE_BASE64: ${{ secrets.SHEPIT_RELEASE_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.SHEPIT_RELEASE_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.SHEPIT_RELEASE_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.SHEPIT_RELEASE_KEY_PASSWORD }}
         run: |
+          set -euo pipefail
           set_count=0
           for value in "$KEYSTORE_BASE64" "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD"; do
             [[ -n "$value" ]] && set_count=$((set_count + 1))
@@ -113,6 +176,14 @@ jobs:
           umask 077
           keystore="$RUNNER_TEMP/shepit-release.p12"
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          # keytool -exportcert writes the certificate as DER, whose SHA-256 is the digest apksigner
+          # prints; nothing locale-dependent is parsed. A wrong password or alias fails here.
+          expected=$(keytool -exportcert -keystore "$keystore" -storetype PKCS12 -alias "$KEY_ALIAS" \
+            -storepass:env KEYSTORE_PASSWORD | sha256sum | cut -d' ' -f1)
+          if [[ ! "$expected" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error title=Release signing::Could not read the certificate from the keystore secret."
+            exit 1
+          fi
           # java.util.Properties reads a backslash as an escape, so double it.
           escape() { printf '%s' "${1//\\/\\\\}"; }
           {
@@ -121,6 +192,7 @@ jobs:
             printf 'keyAlias=%s\n' "$(escape "$KEY_ALIAS")"
             printf 'keyPassword=%s\n' "$(escape "$KEY_PASSWORD")"
           } > keystore.properties
+          echo "cert_sha256=$expected" >> "$GITHUB_OUTPUT"
           echo "signed=true" >> "$GITHUB_OUTPUT"
 
       # versionName becomes e.g. 6.5.1-build.57: the version from gradle.properties plus this
@@ -128,49 +200,62 @@ jobs:
       # stays the one in gradle.properties; Android installs an update with an equal versionCode as
       # long as the signature matches, and upstream only ever raises it.
       - name: Build the release APK
-        id: release
-        if: github.event_name != 'pull_request'
+        id: build
         run: |
           base=$(grep '^projectVersionName=' gradle.properties | cut -d= -f2 | cut -d- -f1)
           version="$base-build.$GITHUB_RUN_NUMBER"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          ./gradlew :app:assembleRelease -PprojectVersionName="$version"
+          ./gradlew --no-build-cache --no-configuration-cache \
+            :app:assembleRelease -PprojectVersionName="$version"
           ls -l app/build/outputs/apk/release/
 
+      # The Gradle daemon is stopped as well: it read keystore.properties and would otherwise stay
+      # alive until the runner goes away.
       - name: Remove the signing files
-        if: always() && github.event_name != 'pull_request'
-        run: rm -f keystore.properties "$RUNNER_TEMP/shepit-release.p12"
+        if: always()
+        run: |
+          ./gradlew --stop > /dev/null 2>&1 || true
+          rm -rf keystore.properties "$RUNNER_TEMP/shepit-release.p12" .gradle/configuration-cache
 
+      # Exactly one signer, and it must be the key from the secrets: an APK signed with anything else
+      # would not install over the previous build.
       - name: Check the release APK signature
         if: steps.signing.outputs.signed == 'true'
+        shell: bash
+        env:
+          EXPECTED: ${{ steps.signing.outputs.cert_sha256 }}
         run: |
+          set -euo pipefail
           build_tools=$(grep '^buildTools ' gradle/tools.versions.toml | sed -E 's/.*"(.*)".*/\1/')
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk dist/shepit.apk
-          "$ANDROID_HOME/build-tools/$build_tools/apksigner" verify --print-certs dist/shepit.apk
+          certs=$("$ANDROID_HOME/build-tools/$build_tools/apksigner" verify --print-certs dist/shepit.apk)
+          mapfile -t digests < <(sed -nE 's/^Signer #[0-9]+ certificate SHA-256 digest: ([0-9a-f]{64})$/\1/p' <<< "$certs")
+          if (( ${#digests[@]} != 1 )); then
+            echo "::error title=Release signature::Expected one signer, found ${#digests[@]}."
+            exit 1
+          fi
+          if [[ "${digests[0]}" != "$EXPECTED" ]]; then
+            echo "::error title=Release signature::The APK is signed by ${digests[0]}, not by the release key $EXPECTED."
+            exit 1
+          fi
+          echo "Signed by the release key, certificate SHA-256 $EXPECTED"
 
       - name: Upload the release APK
         if: steps.signing.outputs.signed == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: shepit-release-apk
           path: dist/shepit.apk
           if-no-files-found: error
           retention-days: 7
 
-      - name: Upload the test reports
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: test-reports
-          path: "**/build/reports/tests/"
-          if-no-files-found: ignore
-
-  # The only job that may write to the repository, and it runs no build code. It replaces the one
-  # rolling pre-release, so the download link stays the same and there is never more than one.
+  # The only job that may write to the repository, and it runs no build code. It updates the one
+  # rolling pre-release in place, so the download link stays the same and there is never more than
+  # one. It never deletes the release, so a failure at any step leaves a working APK downloadable.
   publish:
-    needs: build
-    if: needs.build.outputs.signed == 'true' && github.ref == 'refs/heads/main'
+    needs: release
+    if: needs.release.outputs.signed == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -182,27 +267,63 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       TAG: latest-build
-      VERSION: ${{ needs.build.outputs.version }}
+      ASSET: shepit.apk
+      VERSION: ${{ needs.release.outputs.version }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: shepit-release-apk
           path: dist
 
-      - name: Replace the pre-release
+      - name: Update the pre-release
+        shell: bash
         run: |
-          link="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG/shepit.apk"
+          set -euo pipefail
+          link="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG/$ASSET"
           notes="Built from $GITHUB_SHA on main ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID).
 
           Direct download: $link
 
           Installs over any earlier build from this page without losing settings. See docs/shepit/build-and-verify.md."
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            gh release delete "$TAG" --cleanup-tag --yes
+          asset_ids() { # NAME: the ids of the release's assets called NAME
+            gh api "repos/$GH_REPO/releases/tags/$TAG" --jq ".assets[] | select(.name == \"$1\") | .id"
+          }
+
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            # First build, or the release was deleted by hand. A failure leaves no release, or one
+            # without the APK, and the next run on main creates or fills it.
+            gh release create "$TAG" "dist/$ASSET" --prerelease --target "$GITHUB_SHA" \
+              --title "$VERSION" --notes "$notes"
+          else
+            # GitHub cannot hold two assets of the same name, and `gh release upload --clobber`
+            # deletes the old one before it uploads the new one, which leaves no APK if the upload
+            # fails. So the new APK goes up under a name of its own and takes the name only after
+            # the old one is gone. What a failure leaves at each step:
+            # 1. upload: the release as it was, previous APK at the direct link.
+            # 2. delete the previous APK: both APKs on the release page, previous one at the link.
+            # 3. rename: the direct link fails until the next run; the new APK is on the release
+            #    page under its own name.
+            # 4. delete leftovers of earlier failed runs: they stay listed, harmless.
+            # 5. title and notes: the new APK under the previous title, so Obtainium sees no update
+            #    until the next run.
+            # 6. moving the tag (below): the release page names the previous commit.
+            staged="shepit-build-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.apk"
+            cp "dist/$ASSET" "dist/$staged"
+            gh release upload "$TAG" "dist/$staged"
+            new_id=$(asset_ids "$staged")
+            [[ "$new_id" =~ ^[0-9]+$ ]] || { echo "::error::The uploaded APK is not listed on the release."; exit 1; }
+            for id in $(asset_ids "$ASSET"); do
+              gh api -X DELETE "repos/$GH_REPO/releases/assets/$id"
+            done
+            gh api -X PATCH "repos/$GH_REPO/releases/assets/$new_id" -f name="$ASSET" > /dev/null
+            for id in $(gh api "repos/$GH_REPO/releases/tags/$TAG" \
+                --jq '.assets[] | select(.name | startswith("shepit-build-")) | .id'); do
+              gh api -X DELETE "repos/$GH_REPO/releases/assets/$id" || true
+            done
+            gh release edit "$TAG" --prerelease --title "$VERSION" --notes "$notes"
           fi
-          gh release create "$TAG" dist/shepit.apk \
-            --prerelease \
-            --target "$GITHUB_SHA" \
-            --title "$VERSION" \
-            --notes "$notes"
+
+          # The tag follows the build, so the release page names the commit the APK was built from.
+          # A release's target is only used when its tag does not exist yet, so the ref is moved.
+          gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true > /dev/null
           echo "::notice title=Published::$VERSION is at $link"
