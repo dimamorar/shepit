@@ -25,6 +25,8 @@ Decided by the agent on 2026-12-20, under that last rule. Any of these can chang
 - **Widget.** Sizes 2×1 and 2×2 ship first, after the tile. 1×1 and 4×1 stay in the mockup for later.
 - **Widget editor.** Two settings: the look (light, dark, as wallpaper) and what to show (last note, queue count).
 - **"Saved" notification.** Shown, and removed by itself after a few seconds.
+- **Notifications in code** (`shepit-cf8.2`). The recording and the "saved" and "not saved" notices sit on silent channels of default importance, so they show on the lock screen; "transcribing" and "waiting for the network" are low and quiet; "folder unavailable" keeps the default sound. The recording's text says where it goes: "Into the text field" for a keyboard start, "Note in Inbox" (the folder's own name) for a note. A paused recording says so in the title and stops its clock. "Not saved" disappears by itself like "saved".
+- **Background recording row.** A switch row with the Lucide lock icon, in upstream's recording settings until the Voice notes section exists.
 
 ## In code
 

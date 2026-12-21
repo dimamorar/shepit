@@ -83,7 +83,7 @@ Rules the design holds to:
 
 - **One start path.** Every trigger goes through the trampoline, so the foreground-service start conditions are met the same way everywhere.
 - **One coordinator.** Exactly one recording exists at a time, across the keyboard, the floating button, voice input and the capture service.
-- **Own package.** New code goes in `dev.patrickgold.florisboard.dictate.capture`. The hooks into upstream files are: the two stop sites above, the manifest, the preferences and the settings entry.
+- **Own package.** New code goes in `dev.patrickgold.florisboard.dictate.capture`. The hooks into upstream files are listed under "The capture service" below and in the ledger in [upstream.md](upstream.md).
 - **Pure logic apart.** File naming, front matter and queue transitions are plain Kotlin with no Android types, so unit tests cover them.
 
 ### The queue and the notes folder
@@ -105,5 +105,32 @@ Built in `dictate/capture/` (Beads `shepit-cf8.1`). Later slices call `VoiceNote
 The queue and the recent notes live in Shepit's own Room database, `VoiceNotesDatabase`. Marking an item `DONE`, adding its recent note and pruning the recent notes to 20 are one transaction.
 
 Crash safety of the queue folder: every queue run and every app start first reconciles `voice_queue/` with the queue. Audio no item points at is registered as `PENDING_TRANSCRIPTION`, dated by the file's last-modified time; dead `.part` copies are removed. `enqueueRecording` deletes the caller's file only after the item is saved.
+
+### The capture service
+
+Built in `dictate/capture/` (Beads `shepit-cf8.2`). Later slices start it through the trampoline and read its state; nothing else.
+
+**The recording stays upstream's.** The service does not own a recorder. It asks `DictateController` for an ordinary keyboard dictation (`onMicClick` with `OutputTarget.IME`) and keeps the process allowed to record: a `microphone` foreground service and a partial wake lock. So there is one recorder, upstream's `RecordingController` in `cacheDir`, and upstream's own refusal of a second start (`canStartRecording`, the rule behind `RecognitionStart.BUSY`) is the single coordinator's rule. The keyboard's bar, timer, pause and cancel show a background recording unchanged.
+
+While a capture session is starting or running, `CaptureHooks.ownsDictation()` is true, and:
+
+- the hidden keyboard (`foreignDictationInFlight`) and the screen turning off (`registerScreenOffReceiver`) leave the recording alone;
+- the recording is plain batch: no realtime stream and no long-form segments (`openRealtimeSession`, `isSegmentedMode`), because their text would be written into whatever field has the input connection by then;
+- the stop is routed at the top of `transcribe`: `CaptureRules.route` sends it into the focused field through upstream's own path (rewording, prompts, history unchanged), or moves the file to `filesDir/shepit_capture/` and hands it to `VoiceNotes.enqueueRecording`.
+
+| Symbol | What it is |
+|---|---|
+| `CaptureTrampolineActivity.intent(context, mode)`, `.pendingIntent(context, mode)` | The one start path. `CaptureMode.FIELD`: into the focused field, a note when none is focused at stop. `CaptureMode.NOTE`: always a note. Opened while recording, it stops and saves. Transparent, `showWhenLocked`, `turnScreenOn`, `excludeFromRecents`, `noHistory`, `taskAffinity=""`; it finishes in `onCreate`. |
+| `VoiceNoteCaptureService` | Foreground service of type `microphone`, started only by the trampoline. `startForeground` first in `onStartCommand`, then a partial wake lock with a 60-minute timeout. Leaves the foreground when the session ends. Ends a recording by saving it when a call starts (audio mode), when the system silences the microphone (`AudioRecordingCallback`), and at `CaptureRules.RECORDING_LIMIT_MS`, half a minute before the wake lock times out. |
+| `VoiceNoteCaptureService.state`, `CaptureCoordinator.state` | `StateFlow<CaptureState>`: `Idle`, `Starting(mode)`, `Recording(mode, startedAtMs, accumulatedMs, paused, startedAtWallMillis)`. |
+| `CaptureCoordinator.stop(context)`, `.cancel(context)` | Stop and save, or throw away, the running recording. The notification actions call them through `CaptureActionReceiver`. |
+| `ShepitStatusMapper.map(...)`, `CaptureStatusNotifier.status` | The one mapping to the six states of [ui.md](ui.md), with the numbers a surface shows; `status` is it as a `StateFlow`, kept current while the process lives. |
+| `CaptureNotices`, `CaptureNotifications` | What each notification says and offers, and its look. Channels `shepit_capture_recording`, `shepit_capture_progress`, `shepit_capture_result`, `shepit_capture_attention`. |
+| `CaptureLinks.FOLDER_SETTINGS_ROUTE` | Where "Choose folder" leads. Upstream's recording settings until the Voice notes section (`shepit-cf8.6`) has a route; switch it there. |
+| `CaptureSettings.backgroundRecording`, `ui/BackgroundRecordingRow` | The "Background recording" setting, off by default, in Shepit's own preferences file, and its row. |
+| `CaptureRecovery` | A process that died mid-recording left upstream's recorder file with a zero header. `claimBeforeCacheWipe`, the first line of `FlorisApplication.init()`, moves it to the staging folder if the session marker says a session was running; `onAppStart` writes the header from the file length and queues it, with any other staged file. |
+| `recording/` | Plain Kotlin: `CaptureRules`, `CaptureState`, `ShepitStatusMapper`, `CaptureNotices`, `PartialRecording`, `QueueEvents`, `CaptureText`. |
+
+Not taken over, so they keep upstream's behaviour with the setting on: push-to-talk holds (they start through `onPushToTalkDown`, not the tap), instant recording (every keyboard open would leave a microphone running after it closes), the live prompt, and continuing an interrupted recording.
 
 Requirements, edge cases and acceptance scenarios: [spec.md](spec.md).

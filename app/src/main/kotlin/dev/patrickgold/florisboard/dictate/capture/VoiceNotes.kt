@@ -152,6 +152,10 @@ object VoiceNotes {
      */
     fun onAppStart(context: Context) {
         val appContext = context.applicationContext
+        // Before anything in this process can record: hands recordings a dead process left to the queue,
+        // and starts the status notifications of the capture service (shepit-cf8.2).
+        CaptureRecovery.onAppStart(appContext)
+        CaptureStatusNotifier.start(appContext)
         appScope.launch {
             try {
                 reconcile(appContext)

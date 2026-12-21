@@ -985,6 +985,8 @@ object DictateController {
             is UiState.Transcribing -> stopTranscription(context)
             is UiState.Rewording -> cancelRewording()
             else -> {
+                // Shepit: with background recording on, the keyboard's tap starts the capture service instead.
+                if (target == OutputTarget.IME && dev.patrickgold.florisboard.dictate.capture.CaptureHooks.startFromKeyboard(context)) return
                 outputTarget = target
                 startRecording(context)
             }
@@ -1544,7 +1546,8 @@ object DictateController {
         if (screenOffReceiver != null) return
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
-                if (intent.action == Intent.ACTION_SCREEN_OFF) {
+                // Shepit: a recording of the capture service outlives the screen.
+                if (intent.action == Intent.ACTION_SCREEN_OFF && !dev.patrickgold.florisboard.dictate.capture.CaptureHooks.ownsDictation()) {
                     stashRecording(appContext)
                 }
             }
@@ -2050,6 +2053,8 @@ object DictateController {
         // and is never handed on again.
         fallbackAccount: ProviderAccount? = null,
     ) {
+        // Shepit: a stopped recording of the capture service with no field to go to becomes a voice note.
+        if (dev.patrickgold.florisboard.dictate.capture.CaptureHooks.takeFinishedRecording(context, audioFile)) return
         logLatency(latencyTrace, "transcribeEntered")
         val account = fallbackAccount ?: if (forceLocal) localTranscriptionAccount() else transcriptionAccount()
         val apiKey = account.apiKey
@@ -2895,6 +2900,7 @@ object DictateController {
         // System voice input (#67) always records in plain batch mode — the RecognitionService callback
         // returns one final result, so there's no realtime streaming/composing to wire up here.
         if (outputTarget == OutputTarget.RECOGNITION_SERVICE) return null
+        if (dev.patrickgold.florisboard.dictate.capture.CaptureHooks.ownsDictation()) return null // Shepit: plain batch in the background
         // On-device live model (#233) wins over the cloud lookup: the local provider has no API key, so
         // realtimeApiForActiveAccount() would reject it before ever getting here.
         val localModelDir = localStreamingModelDir(appContext)
@@ -3258,6 +3264,7 @@ object DictateController {
     private fun isSegmentedMode(context: Context): Boolean =
         prefs.dictate.longformMode.get().isEnabled &&
             outputTarget != OutputTarget.RECOGNITION_SERVICE &&
+            !dev.patrickgold.florisboard.dictate.capture.CaptureHooks.ownsDictation() && // Shepit: plain batch in the background
             !livePromptArmed &&
             !isRealtimeActive(context) &&
             !transcriptionAccount().transcriptionViaChat
@@ -4215,6 +4222,7 @@ object DictateController {
      * opening — a rotation landing there would otherwise cancel a dictation that had just begun.
      */
     private fun foreignDictationInFlight(): Boolean =
+        dev.patrickgold.florisboard.dictate.capture.CaptureHooks.ownsDictation() || // Shepit: the capture service owns it
         outputTarget != OutputTarget.IME && (
             startJob?.isActive == true ||
                 _state.value is UiState.Recording ||
