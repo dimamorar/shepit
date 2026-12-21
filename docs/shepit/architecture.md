@@ -46,7 +46,7 @@ The stashed audio goes to `filesDir/dictate_interrupted.wav` and is offered for 
 - **Providers and models:** `lib/dictate-core/src/main/kotlin/dev/patrickgold/florisboard/dictate/provider/` (`Providers.kt`, `ModelCatalog.kt`, `OpenAiCompatibleClient.kt`); account storage in `dictate/provider/ProviderAccount.kt`.
 - **Preferences:** `app/AppPrefs.kt`, `inner class Dictate`, reached as `prefs.dictate`.
 - **Settings screens:** `app/settings/dictate/`, entry `DictateScreen.kt`.
-- **History:** `dictate/data/history/`, backed by Room. Room is a dependency; WorkManager is not and has to be added for the queue.
+- **History:** `dictate/data/history/`, backed by Room.
 - **Manifest:** `RECORD_AUDIO`, `POST_NOTIFICATIONS`, `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_MICROPHONE` are declared. No `TileService` and no `AppWidgetProvider` exist.
 - **Other voice surfaces:** `dictate/overlay/` (floating button over the accessibility service) and `dictate/recognition/` (system `RecognitionService` and a voice input method).
 
@@ -85,5 +85,21 @@ Rules the design holds to:
 - **One coordinator.** Exactly one recording exists at a time, across the keyboard, the floating button, voice input and the capture service.
 - **Own package.** New code goes in `dev.patrickgold.florisboard.dictate.capture`. The hooks into upstream files are: the two stop sites above, the manifest, the preferences and the settings entry.
 - **Pure logic apart.** File naming, front matter and queue transitions are plain Kotlin with no Android types, so unit tests cover them.
+
+### The queue and the notes folder
+
+Built in `dictate/capture/` (Beads `shepit-cf8.1`). Later slices call `VoiceNotes`, nothing below it.
+
+| Symbol | What it is |
+|---|---|
+| `VoiceNotes.enqueueRecording` | Moves a finished recording into `filesDir/voice_queue/`, registers it as `PENDING_TRANSCRIPTION` and schedules a run. |
+| `VoiceNotes.observeQueue`, `retryNow` | The queue items with state and last error; "retry now" sends `FAILED` items back and runs the queue. |
+| `VoiceNotes.chooseFolder`, `resetFolder`, `testWrite`, `settings` | The notes folder: a persisted tree URI in Shepit's own preferences file, not in `AppPrefs`. |
+| `VoiceNotes.observeRecentNotes` | The text of the last 20 notes, for the home screen and the widget. |
+| `VoiceNoteWorker` | The only place the queue runs: WorkManager, network required, exponential backoff. |
+| `notes/` | Plain Kotlin: `NoteFileName`, `NoteContent`, `NoteWriter`, `VoiceNoteTransitions`, `VoiceNoteProcessor`, `RecentNotes`. |
+| `ProviderVoiceNoteTranscriber` | Audio in, text out, through upstream's `ImportTranscriber`: the dictation provider, language, prompt and custom words, and long files cut at pauses to the provider's upload limit. |
+
+The queue and the recent notes live in Shepit's own Room database, `VoiceNotesDatabase`.
 
 Requirements, edge cases and acceptance scenarios: [spec.md](spec.md).

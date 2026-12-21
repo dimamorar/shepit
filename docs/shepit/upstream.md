@@ -45,7 +45,12 @@ Every two to four weeks, or when an upstream fix is wanted.
 
 ### Modified upstream source files
 
-None yet. Add a row for each upstream file a PR edits: the file, the hook, and how to re-apply it after a conflict.
+Add a row for each upstream file a PR edits: the file, the hook, and how to re-apply it after a conflict.
+
+| File | Hook | Re-apply |
+|---|---|---|
+| `gradle/libs.versions.toml` | `androidx-work` version and `androidx-work-runtime` library (WorkManager, for the voice-note queue). | Keep both lines next to `androidx-window`; take upstream's side for everything else. |
+| `app/build.gradle.kts` | `implementation(libs.androidx.work.runtime)` after `androidx.window.core`. | Keep the line and its comment; take upstream's side for everything else. |
 
 ## Upstream parts outside Shepit's scope
 
