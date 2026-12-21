@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
@@ -61,8 +62,17 @@ object CaptureStatusNotifier {
 
     private val _status = MutableStateFlow(ShepitStatus(ShepitState.READY))
 
-    /** Where Shepit is now; see [ShepitStatusMapper]. */
+    /** Where Shepit is now; see [ShepitStatusMapper]. Ready until the first status is computed. */
     val status: StateFlow<ShepitStatus> = _status.asStateFlow()
+
+    private val _computed = MutableStateFlow<ShepitStatus?>(null)
+
+    /**
+     * [status] without its initial value: emits only once the queue, the capture state, the network and the
+     * folder have been read. A surface drawn in a fresh process (after a reboot, an app update, an alarm) uses
+     * it, so it never shows "ready" for a moment while recordings wait.
+     */
+    val computed: Flow<ShepitStatus> = _computed.filterNotNull()
 
     private val started = AtomicBoolean(false)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -139,6 +149,7 @@ object CaptureStatusNotifier {
             nowMs = SystemClock.elapsedRealtime(),
         )
         _status.value = status
+        _computed.value = status
         val spec = CaptureNotices.status(status, CaptureCoordinator.lastRecordingMs)
         val update = CaptureNotices.statusUpdate(lastStatusSpec, spec) ?: return
         lastStatusSpec = spec

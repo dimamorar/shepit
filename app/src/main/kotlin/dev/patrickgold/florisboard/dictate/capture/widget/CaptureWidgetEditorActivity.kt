@@ -64,6 +64,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import dev.patrickgold.florisboard.R
+import dev.patrickgold.florisboard.app.FlorisPreferenceStore
+import dev.patrickgold.florisboard.app.apptheme.FlorisAppTheme
 import dev.patrickgold.florisboard.dictate.capture.ui.notes.NotesCard
 import dev.patrickgold.florisboard.dictate.capture.ui.notes.NotesDivider
 import dev.patrickgold.florisboard.dictate.capture.ui.notes.NotesDockButton
@@ -82,6 +84,9 @@ import dev.patrickgold.florisboard.dictate.capture.ui.theme.ShepitTone
  *
  * The result is OK from the start: a widget the user has just dragged onto the home screen stays there with
  * the default settings even when the editor is closed without "Done".
+ *
+ * Drawn in the settings app's theme (`FlorisAppTheme`, which applies Shepit's), so the app's own light or dark
+ * setting holds here too.
  */
 class CaptureWidgetEditorActivity : ComponentActivity() {
 
@@ -97,11 +102,16 @@ class CaptureWidgetEditorActivity : ComponentActivity() {
             return
         }
         setResult(Activity.RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
-        val size = CaptureWidgets.sizeOf(this, widgetId) ?: WidgetSize.CARD
+        // Null only if the system cannot say which provider holds the id: the editor then offers the look,
+        // which both sizes have, and no sample, rather than guess.
+        val size = CaptureWidgets.sizeOf(this, widgetId)
         val settings = WidgetSettings.get(this)
         val stored = settings.of(widgetId)
+        val prefs by FlorisPreferenceStore
         setContent {
-            ShepitTheme {
+            // Read once, as the app's other small activities do: the setting cannot change while this is open.
+            val theme = remember { prefs.other.settingsTheme.get() }
+            FlorisAppTheme(theme = theme) {
                 WidgetEditor(
                     size = size,
                     initial = stored,
@@ -127,7 +137,7 @@ private val wallpaperLookAvailable: Boolean
     get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
 @Composable
-private fun WidgetEditor(size: WidgetSize, initial: WidgetChoice, onClose: () -> Unit, onDone: (WidgetChoice) -> Unit) {
+private fun WidgetEditor(size: WidgetSize?, initial: WidgetChoice, onClose: () -> Unit, onDone: (WidgetChoice) -> Unit) {
     val colors = ShepitTheme.colors
     var look by rememberSaveable {
         mutableStateOf(if (initial.look == WidgetLook.WALLPAPER && !wallpaperLookAvailable) WidgetLook.LIGHT else initial.look)
@@ -164,7 +174,7 @@ private fun WidgetEditor(size: WidgetSize, initial: WidgetChoice, onClose: () ->
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Sample(size, WidgetChoice(look, content))
+            if (size != null) Sample(size, WidgetChoice(look, content))
             LookChoice(selected = look, onSelect = { look = it })
             if (size == WidgetSize.CARD) {
                 NotesCard {
@@ -195,7 +205,7 @@ private fun WidgetEditor(size: WidgetSize, initial: WidgetChoice, onClose: () ->
 
 /**
  * The widget itself, drawn from the same `RemoteViews` the launcher gets, over the mockup's wallpaper. Not
- * interactive: touching the sample records nothing.
+ * interactive: touching the sample records nothing, and a screen reader hears its state, not an action.
  */
 @Composable
 private fun Sample(widgetSize: WidgetSize, choice: WidgetChoice) {

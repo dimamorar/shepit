@@ -25,6 +25,7 @@ import androidx.core.content.ContextCompat
 import dev.patrickgold.florisboard.R
 import dev.patrickgold.florisboard.dictate.capture.recording.CaptureMode
 import dev.patrickgold.florisboard.dictate.capture.recording.CaptureRules
+import dev.patrickgold.florisboard.dictate.capture.widget.CaptureWidgets
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -75,7 +76,12 @@ class CaptureTrampolineActivity : Activity() {
         }
         when (outcome) {
             CaptureCoordinator.TrampolineOutcome.Done -> close()
-            is CaptureCoordinator.TrampolineOutcome.Setup -> openSetup(outcome.needs)
+            is CaptureCoordinator.TrampolineOutcome.Setup -> {
+                // The widgets may still offer to record: the permission can be taken away with no app screen
+                // in front, and nothing else would tell them.
+                CaptureWidgets.requestUpdate(this)
+                openSetup(outcome.needs)
+            }
             CaptureCoordinator.TrampolineOutcome.Wait -> scope.launch {
                 withTimeoutOrNull(CaptureRules.TRAMPOLINE_WAIT_MS) {
                     CaptureCoordinator.foregroundStart.first { CaptureRules.trampolineMayFinish(it) }

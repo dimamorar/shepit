@@ -26,6 +26,8 @@
     <string name="shepit_widget_choose_again">Choose again</string>
     <string name="shepit_widget_choose">Choose</string>
     <string name="shepit_widget_allow">Allow</string>
+    <!-- After "Microphone", while the recording starts -->
+    <string name="shepit_widget_opening">Opening…</string>
 
     <!-- 2×2 card (mockup 04) -->
     <string name="shepit_widget_save">Save</string>
@@ -46,6 +48,19 @@
     <string name="shepit_widget_microphone_needed">Microphone needed</string>
     <string name="shepit_widget_microphone_hint">Needs microphone access to record</string>
     <string name="shepit_widget_no_notes">Your notes will appear here</string>
+    <string name="shepit_widget_opening_microphone">Opening the microphone…</string>
+
+    <!-- The widget's state, for TalkBack: said before what a tap does -->
+    <string name="shepit_widget_spoken" translatable="false">%1$s. %2$s</string>
+    <string name="shepit_widget_state_ready">Ready to record</string>
+    <string name="shepit_widget_state_opening">Opening the microphone</string>
+    <string name="shepit_widget_state_recording">Recording</string>
+    <string name="shepit_widget_state_paused">Paused, %1$d min</string>
+    <string name="shepit_widget_state_transcribing">Transcribing</string>
+    <string name="shepit_widget_state_saved">Note saved</string>
+    <string name="shepit_widget_state_folder_unavailable">The notes folder cannot be reached</string>
+    <string name="shepit_widget_state_no_folder">No folder for voice notes</string>
+    <string name="shepit_widget_state_no_microphone">No microphone access</string>
 
     <!-- What a tap does, for TalkBack -->
     <string name="shepit_widget_action_new_note">Start a voice note</string>

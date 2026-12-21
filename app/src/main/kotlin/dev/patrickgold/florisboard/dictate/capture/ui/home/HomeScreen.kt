@@ -92,6 +92,7 @@ import dev.patrickgold.florisboard.dictate.capture.ui.theme.ShepitIcons
 import dev.patrickgold.florisboard.dictate.capture.ui.theme.ShepitMark
 import dev.patrickgold.florisboard.dictate.capture.ui.theme.ShepitState
 import dev.patrickgold.florisboard.dictate.capture.ui.theme.ShepitTheme
+import dev.patrickgold.florisboard.dictate.capture.widget.CaptureWidgets
 import dev.patrickgold.florisboard.dictate.provider.ProviderAccounts
 import dev.patrickgold.florisboard.dictate.provider.ProviderRegistry
 import dev.patrickgold.florisboard.lib.compose.LocalPreviewFieldController
@@ -147,7 +148,11 @@ fun ShepitHomeScreen() {
 
     var microphone by remember { mutableStateOf(hasMicrophone(context)) }
     // A grant or a revocation in the system's settings shows when the app comes back.
-    LaunchedEffect(resumes) { microphone = hasMicrophone(context) }
+    LaunchedEffect(resumes) {
+        microphone = hasMicrophone(context)
+        // The widgets show the permission too.
+        CaptureWidgets.requestUpdate(context)
+    }
 
     // The timer shows whole seconds: one tick just past each second of the recording, and none while the
     // screen is stopped or the clock is not running (starting, paused).

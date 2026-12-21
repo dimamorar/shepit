@@ -39,24 +39,34 @@ internal object CaptureWidgetRenderer {
 
     private const val REQUEST_VOICE_NOTES = 0x5E40
 
-    /** [interactive]: false for the editor's sample, which must not start a recording when touched. */
-    fun capsule(context: Context, model: CapsuleModel, look: WidgetLook, interactive: Boolean): RemoteViews {
+    /**
+     * [speech]: the spoken label, from the same inputs as [model]. [interactive]: false for the editor's sample,
+     * which must not start a recording when touched and is not announced as something to press.
+     */
+    fun capsule(context: Context, model: CapsuleModel, speech: WidgetSpeech, look: WidgetLook, interactive: Boolean): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.shepit_widget_capsule)
         val scheme = WidgetScheme.of(model.tone)
         val paint = Painter(views, look, dynamic = followsWallpaper(look, model.tone))
 
         paint.tint(R.id.shepit_widget_bg, scheme.background)
+        // No action (the microphone is opening): a quiet plaque instead of the ink button.
+        val quiet = model.action == null
         paint.tint(
             R.id.shepit_widget_button_bg,
-            if (model.tone == WidgetTone.NEEDS_ACTION) WidgetColor.WARN_PLAQUE else scheme.button,
+            when {
+                quiet -> scheme.placeholder
+                model.tone == WidgetTone.NEEDS_ACTION -> WidgetColor.WARN_PLAQUE
+                else -> scheme.button
+            },
         )
         views.setImageViewResource(R.id.shepit_widget_button_icon, glyph(model.button))
         paint.tint(
             R.id.shepit_widget_button_icon,
-            when (model.tone) {
-                WidgetTone.PAPER -> scheme.onButton
-                WidgetTone.RECORDING -> WidgetColor.ACCENT
-                WidgetTone.NEEDS_ACTION -> WidgetColor.WARN
+            when {
+                quiet -> scheme.secondary
+                model.tone == WidgetTone.PAPER -> scheme.onButton
+                model.tone == WidgetTone.RECORDING -> WidgetColor.ACCENT
+                else -> WidgetColor.WARN
             },
         )
 
@@ -79,11 +89,11 @@ internal object CaptureWidgetRenderer {
         paint.text(R.id.shepit_widget_line, lineColor)
         showIcon(views, paint, R.id.shepit_widget_line_icon, model.lineIcon, lineColor)
 
-        finish(context, views, model.action, model.tap, interactive)
+        finish(context, views, speech, model.tap, interactive)
         return views
     }
 
-    fun card(context: Context, model: CardModel, look: WidgetLook, interactive: Boolean): RemoteViews {
+    fun card(context: Context, model: CardModel, speech: WidgetSpeech, look: WidgetLook, interactive: Boolean): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.shepit_widget_card)
         val scheme = WidgetScheme.of(model.tone)
         val paint = Painter(views, look, dynamic = followsWallpaper(look, model.tone))
@@ -111,7 +121,7 @@ internal object CaptureWidgetRenderer {
         // Middle: exactly one block shows
         val body = model.body
         views.setViewVisibility(R.id.shepit_widget_note, visibleIf(body is CardBody.Note || body is CardBody.NoNotes))
-        views.setViewVisibility(R.id.shepit_widget_big, visibleIf(body is CardBody.Big))
+        views.setViewVisibility(R.id.shepit_widget_big, visibleIf(body is CardBody.Big || body is CardBody.Opening))
         views.setViewVisibility(R.id.shepit_widget_timer_block, visibleIf(body is CardBody.Timer))
         views.setViewVisibility(R.id.shepit_widget_transcribing, visibleIf(body is CardBody.Transcribing))
         when (body) {
@@ -126,10 +136,16 @@ internal object CaptureWidgetRenderer {
             is CardBody.Big -> {
                 views.setTextViewText(R.id.shepit_widget_big_title, headline(context, body.headline))
                 paint.text(R.id.shepit_widget_big_title, scheme.text)
+                views.setViewVisibility(R.id.shepit_widget_detail_row, View.VISIBLE)
                 val detailColor = lineColor(body.detailColor, scheme)
                 views.setTextViewText(R.id.shepit_widget_detail, detail(context, body.detail))
                 paint.text(R.id.shepit_widget_detail, detailColor)
                 showIcon(views, paint, R.id.shepit_widget_detail_icon, body.detailIcon, detailColor)
+            }
+            CardBody.Opening -> {
+                views.setTextViewText(R.id.shepit_widget_big_title, context.getString(R.string.shepit_widget_opening_microphone))
+                paint.text(R.id.shepit_widget_big_title, scheme.text)
+                views.setViewVisibility(R.id.shepit_widget_detail_row, View.GONE)
             }
             is CardBody.Timer -> {
                 showTimer(views, paint, body.timer, scheme.text)
@@ -143,24 +159,30 @@ internal object CaptureWidgetRenderer {
             }
         }
 
-        // The wide button
-        paint.tint(R.id.shepit_widget_button_bg, scheme.button)
+        // The wide button: what a tap does, or, with nothing to do yet, the glyph alone on a quiet pill
+        val action = model.action
+        paint.tint(R.id.shepit_widget_button_bg, if (action == null) scheme.placeholder else scheme.button)
         views.setImageViewResource(R.id.shepit_widget_button_icon, glyph(model.buttonGlyph))
-        paint.tint(R.id.shepit_widget_button_icon, scheme.onButton)
-        views.setTextViewText(
-            R.id.shepit_widget_button_label,
-            context.getString(
-                when (model.action) {
-                    WidgetAction.NEW_NOTE -> R.string.shepit_widget_new_note
-                    WidgetAction.SAVE -> R.string.shepit_widget_save
-                    WidgetAction.CHOOSE_FOLDER -> R.string.shepit_widget_choose
-                    WidgetAction.ALLOW_MICROPHONE -> R.string.shepit_widget_allow
-                },
-            ),
-        )
-        paint.text(R.id.shepit_widget_button_label, scheme.onButton)
+        paint.tint(R.id.shepit_widget_button_icon, if (action == null) scheme.secondary else scheme.onButton)
+        if (action == null) {
+            views.setViewVisibility(R.id.shepit_widget_button_label, View.GONE)
+        } else {
+            views.setViewVisibility(R.id.shepit_widget_button_label, View.VISIBLE)
+            views.setTextViewText(
+                R.id.shepit_widget_button_label,
+                context.getString(
+                    when (action) {
+                        WidgetAction.NEW_NOTE -> R.string.shepit_widget_new_note
+                        WidgetAction.SAVE -> R.string.shepit_widget_save
+                        WidgetAction.CHOOSE_FOLDER -> R.string.shepit_widget_choose
+                        WidgetAction.ALLOW_MICROPHONE -> R.string.shepit_widget_allow
+                    },
+                ),
+            )
+            paint.text(R.id.shepit_widget_button_label, scheme.onButton)
+        }
 
-        finish(context, views, model.action, model.tap, interactive)
+        finish(context, views, speech, model.tap, interactive)
         return views
     }
 
@@ -198,18 +220,8 @@ internal object CaptureWidgetRenderer {
         paint.tint(id, color)
     }
 
-    private fun finish(context: Context, views: RemoteViews, action: WidgetAction, tap: WidgetTap, interactive: Boolean) {
-        views.setContentDescription(
-            R.id.shepit_widget_root,
-            context.getString(
-                when (action) {
-                    WidgetAction.NEW_NOTE -> R.string.shepit_widget_action_new_note
-                    WidgetAction.SAVE -> R.string.shepit_widget_action_save
-                    WidgetAction.CHOOSE_FOLDER -> R.string.shepit_widget_action_choose_folder
-                    WidgetAction.ALLOW_MICROPHONE -> R.string.shepit_widget_action_allow
-                },
-            ),
-        )
+    private fun finish(context: Context, views: RemoteViews, speech: WidgetSpeech, tap: WidgetTap, interactive: Boolean) {
+        views.setContentDescription(R.id.shepit_widget_root, spoken(context, speech, interactive))
         if (!interactive) return
         val intent = when (tap) {
             WidgetTap.TRAMPOLINE -> CaptureTrampolineActivity.pendingIntent(context, CaptureMode.NOTE)
@@ -221,6 +233,37 @@ internal object CaptureWidgetRenderer {
             )
         }
         views.setOnClickPendingIntent(R.id.shepit_widget_root, intent)
+    }
+
+    /**
+     * The state, then what a tap does: "Recording. Save the recording". The state alone while a tap does
+     * nothing, and for the editor's sample, which is not pressed.
+     */
+    private fun spoken(context: Context, speech: WidgetSpeech, interactive: Boolean): String {
+        val res = context.resources
+        val state = when (speech.state) {
+            SpokenState.READY -> context.getString(R.string.shepit_widget_state_ready)
+            SpokenState.OPENING -> context.getString(R.string.shepit_widget_state_opening)
+            SpokenState.RECORDING -> context.getString(R.string.shepit_widget_state_recording)
+            SpokenState.PAUSED -> context.getString(R.string.shepit_widget_state_paused, speech.minutes)
+            SpokenState.TRANSCRIBING -> context.getString(R.string.shepit_widget_state_transcribing)
+            SpokenState.SAVED -> context.getString(R.string.shepit_widget_state_saved)
+            SpokenState.WAITING_FOR_NETWORK ->
+                res.getQuantityString(R.plurals.shepit_widget_waiting_network, speech.count, speech.count)
+            SpokenState.FOLDER_UNAVAILABLE -> context.getString(R.string.shepit_widget_state_folder_unavailable)
+            SpokenState.NO_FOLDER -> context.getString(R.string.shepit_widget_state_no_folder)
+            SpokenState.NO_MICROPHONE -> context.getString(R.string.shepit_widget_state_no_microphone)
+        }
+        val action = speech.action?.takeIf { interactive } ?: return state
+        val actionText = context.getString(
+            when (action) {
+                WidgetAction.NEW_NOTE -> R.string.shepit_widget_action_new_note
+                WidgetAction.SAVE -> R.string.shepit_widget_action_save
+                WidgetAction.CHOOSE_FOLDER -> R.string.shepit_widget_action_choose_folder
+                WidgetAction.ALLOW_MICROPHONE -> R.string.shepit_widget_action_allow
+            },
+        )
+        return context.getString(R.string.shepit_widget_spoken, state, actionText)
     }
 
     private fun visibleIf(shown: Boolean): Int = if (shown) View.VISIBLE else View.GONE
@@ -254,6 +297,7 @@ internal object CaptureWidgetRenderer {
         CapsuleLine.NewNote -> context.getString(R.string.shepit_widget_new_note)
         CapsuleLine.Recording -> context.getString(R.string.shepit_widget_recording)
         CapsuleLine.Paused -> context.getString(R.string.shepit_widget_paused)
+        CapsuleLine.Opening -> context.getString(R.string.shepit_widget_opening)
         CapsuleLine.Transcribing -> context.getString(R.string.shepit_widget_transcribing)
         is CapsuleLine.WaitingForNetwork ->
             context.resources.getQuantityString(R.plurals.shepit_widget_waiting_network, line.count, line.count)

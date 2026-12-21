@@ -3,6 +3,7 @@
      the last note, the queue or the folder changes, and the system chronometer counts a recording by itself.
      The editor opens when the widget is added and from the launcher's long-press menu. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:configure="dev.patrickgold.florisboard.dictate.capture.widget.CaptureWidgetEditorActivity"
     android:description="@string/shepit_widget_capsule_description"
     android:initialLayout="@layout/shepit_widget_capsule"
@@ -14,4 +15,5 @@
     android:targetCellHeight="1"
     android:updatePeriodMillis="0"
     android:widgetCategory="home_screen"
-    android:widgetFeatures="reconfigurable" />
+    android:widgetFeatures="reconfigurable"
+    tools:targetApi="s" />

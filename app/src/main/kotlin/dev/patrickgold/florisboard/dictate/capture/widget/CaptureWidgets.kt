@@ -11,11 +11,15 @@
 package dev.patrickgold.florisboard.dictate.capture.widget
 
 import android.Manifest
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.util.Log
 import android.widget.RemoteViews
@@ -55,11 +59,20 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Unlike the tile, which the system binds only while the shade is open, `AppWidgetManager.updateAppWidget`
  * works at any time, so the widget follows the status while the app's process lives. With no widget placed
  * the observer watches nothing.
+ *
+ * A state that ends by time alone ("Saved", a start whose microphone never opened) also sets a one-shot,
+ * inexact alarm for just after its end ([CaptureWidgetModel.redrawDueAtMs]); it reaches the providers as
+ * [ACTION_REDRAW] and redraws from a freshly computed status, so a process killed in that window does not
+ * leave the state on the home screen.
  */
 object CaptureWidgets {
 
     private const val TAG = "ShepitWidget"
     private const val RESTART_DELAY_MS = 5_000L
+    private const val REQUEST_REDRAW = 0x5E41
+
+    /** The alarm's broadcast to the providers: redraw every widget now. */
+    const val ACTION_REDRAW = "dev.patrickgold.florisboard.dictate.capture.widget.action.REDRAW"
 
     internal val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val started = AtomicBoolean(false)
@@ -92,8 +105,9 @@ object CaptureWidgets {
     }
 
     /**
-     * Rechecks which widgets are placed and redraws them: after one is added or removed, and when the app is
-     * back in front (the microphone permission may have changed in the system settings).
+     * Rechecks which widgets are placed and redraws them: after one is added or removed, when the app's
+     * screens come back to the front (the microphone permission may have changed in the system settings), and
+     * when a tap finds that a start needs setup.
      */
     fun requestUpdate(context: Context) {
         val appContext = context.applicationContext
@@ -104,9 +118,15 @@ object CaptureWidgets {
         }
     }
 
-    /** Draws every placed widget once, now; the providers call it from `onUpdate`. */
+    /**
+     * Draws every placed widget once, now; the providers call it from `onUpdate` and for [ACTION_REDRAW]. In a
+     * fresh process it waits for the status notifier's first computed status rather than drawing its initial
+     * "ready", and it starts the notifier and the observer if the process has not yet.
+     */
     suspend fun redrawNow(context: Context) {
         val appContext = context.applicationContext
+        CaptureStatusNotifier.start(appContext)
+        start(appContext)
         checkPlaced(appContext)
         if (!_placed.value) return
         draw(appContext, inputs(appContext).first())
@@ -137,15 +157,17 @@ object CaptureWidgets {
     /**
      * What every widget is drawn from: the shared status, the folder, the newest note and the microphone
      * permission. The editor's sample uses it too. It emits on every [requestUpdate] as well, equal or not, so
-     * a widget that was just placed is drawn.
+     * a widget that was just placed is drawn. Nothing is emitted before the status notifier has computed its
+     * first status ([CaptureStatusNotifier.computed]); the notifier is started if it was not.
      */
     fun inputs(context: Context): Flow<WidgetInputs> {
         val appContext = context.applicationContext
+        CaptureStatusNotifier.start(appContext)
         val folders = VoiceNotes.settings(appContext).observeFolder().distinctUntilChanged()
         val lastNote = VoiceNotes.observeRecentNotes(appContext)
             .map { notes -> notes.firstOrNull()?.let { WidgetNote(it.text, it.capturedAtMillis, it.zoneId) } }
             .distinctUntilChanged()
-        return combine(CaptureStatusNotifier.status, folders, lastNote, redraw) { status, folder, note, _ ->
+        return combine(CaptureStatusNotifier.computed, folders, lastNote, redraw) { status, folder, note, _ ->
             WidgetInputs(
                 status = status,
                 folderChosen = folder != null,
@@ -163,15 +185,26 @@ object CaptureWidgets {
         inputs: WidgetInputs,
         choice: WidgetChoice,
         interactive: Boolean,
-    ): RemoteViews = when (size) {
-        WidgetSize.CAPSULE -> CaptureWidgetRenderer.capsule(context, CaptureWidgetModel.capsule(inputs), choice.look, interactive)
-        WidgetSize.CARD -> CaptureWidgetRenderer.card(context, CaptureWidgetModel.card(inputs, choice.content), choice.look, interactive)
+    ): RemoteViews {
+        val speech = CaptureWidgetModel.speech(inputs)
+        return when (size) {
+            WidgetSize.CAPSULE ->
+                CaptureWidgetRenderer.capsule(context, CaptureWidgetModel.capsule(inputs), speech, choice.look, interactive)
+            WidgetSize.CARD ->
+                CaptureWidgetRenderer.card(context, CaptureWidgetModel.card(inputs, choice.content), speech, choice.look, interactive)
+        }
     }
 
-    /** The size of the placed widget [widgetId], or null when it is not one of Shepit's. */
+    /**
+     * The size of the placed widget [widgetId], or null when it is not one of Shepit's or cannot be told. The
+     * widget's provider comes from `getAppWidgetInfo`; where that has nothing (a binding the launcher has not
+     * finished), from the ids each provider holds.
+     */
     fun sizeOf(context: Context, widgetId: Int): WidgetSize? {
-        val provider = runCatching { AppWidgetManager.getInstance(context).getAppWidgetInfo(widgetId)?.provider }.getOrNull()
+        val manager = runCatching { AppWidgetManager.getInstance(context) }.getOrNull() ?: return null
+        val provider = runCatching { manager.getAppWidgetInfo(widgetId)?.provider }.getOrNull()
         return WidgetSize.entries.firstOrNull { component(context, it) == provider }
+            ?: WidgetSize.entries.firstOrNull { widgetId in ids(manager, context, it) }
     }
 
     fun component(context: Context, size: WidgetSize): ComponentName = ComponentName(
@@ -191,6 +224,24 @@ object CaptureWidgets {
                     .onFailure { Log.w(TAG, "Cannot draw widget $id", it) }
             }
         }
+        scheduleRedraw(appContext, CaptureWidgetModel.redrawDueAtMs(inputs, SystemClock.elapsedRealtime()))
+    }
+
+    /**
+     * Sets the one-shot alarm for a state that ends by time, or cancels it. Inexact and not waking the phone
+     * (`ELAPSED_REALTIME`): a widget is seen only on a screen that is on. No exact-alarm permission is needed.
+     */
+    private fun scheduleRedraw(appContext: Context, dueAtMs: Long?) {
+        val alarms = appContext.getSystemService(AlarmManager::class.java) ?: return
+        val intent = PendingIntent.getBroadcast(
+            appContext,
+            REQUEST_REDRAW,
+            Intent(appContext, CaptureWidgetCapsuleProvider::class.java).setAction(ACTION_REDRAW),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        runCatching {
+            if (dueAtMs == null) alarms.cancel(intent) else alarms.set(AlarmManager.ELAPSED_REALTIME, dueAtMs, intent)
+        }.onFailure { Log.w(TAG, "Cannot set the widget's redraw alarm", it) }
     }
 
     private fun checkPlaced(appContext: Context) {
