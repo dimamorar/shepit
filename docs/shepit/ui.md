@@ -31,11 +31,13 @@ Decided by the agent on 2026-12-20, under that last rule. Any of these can chang
 The theme, type, mark and icons live in one package, `dictate/capture/ui/theme/` (Beads task `shepit-cf8.5`). `ShepitTheme.kt` lists what a screen uses.
 
 - **Colours.** `ShepitPalette` holds the tokens of `ui.css`; a unit test compares them with the file. In Material terms paper is the background, cards are `surfaceContainer*`, ink is `primary`, so switches and buttons stay monochrome; ember is `tertiary`, which Material components never pick on their own. `ShepitTheme.colors` carries what Material has no slot for.
+- **Errors.** `ui.css` defines no red, so the error slots keep Material's baseline red: upstream's screens use them for failed entries and destructive actions, and amber already means "needs the user".
 - **States.** `ShepitState.tone` maps the six states to colours: ember only while recording, soft ember while transcribing, green for saved, amber for a folder that needs the user. Waiting for the network stays neutral, as in the mockup.
 - **Settings app.** Upstream's two settings-theme preferences keep working. The theme preference picks light, dark or AMOLED (pure black paper). The Shepit palette is the default; picking an accent colour of one's own, or Material You, in the accent preference brings upstream's colours back, and "default" returns to Shepit's. Onest applies either way.
 - **Type.** Onest ships as its variable font (193 KB, every weight); Source Serif 4 as the static Regular and Italic of Adobe's 4.005 release (450 KB; the variable files weigh 2 MB). Material's type scale keeps its sizes, so upstream's screens keep their layout; `ShepitTheme.type` has the mockup's own sizes.
 - **Icons.** The 33 Lucide icons of the mockup's icon set, converted unchanged from Lucide 1.94.0, stroke 1.75 as in the mockup. `triangle-alert` is named `triangle-exclamation-point` in Lucide 1.x.
 - **Launcher icon.** It replaces upstream's in every build type, the debug build included, and the splash screen shows it on paper.
+- **Splash.** The splash and the window background follow the system's night mode, not the app's theme preference, because they are drawn before the preference is read. With the two set differently the first frame has the other paper colour.
 
 ## References
 

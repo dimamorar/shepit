@@ -113,7 +113,7 @@ object ShepitTextStyles {
 }
 
 /**
- * [text] with its first occurrence of [italic] set in [italicStyle], as in "Готов *слушать*". Returns [text]
+ * [text] with its first occurrence of [italic] set in [italicStyle], as in "Ready to *listen*". Returns [text]
  * unstyled when [italic] is empty or not in it, so a translation that drops the word still reads.
  */
 fun headlineWithItalic(
