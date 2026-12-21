@@ -10,6 +10,7 @@
 
 package dev.patrickgold.florisboard.dictate.capture.ui.firstrun
 
+import dev.patrickgold.florisboard.dictate.capture.ui.notes.FolderAccess
 import org.w3c.dom.Element
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
@@ -26,14 +27,14 @@ import kotlin.test.assertTrue
  */
 class FirstRunModelTest {
 
-    private val fresh = FirstRunFacts(notificationsNeedPermission = true)
+    private val fresh = FirstRunFacts(notificationsNeedPermission = true, tileCanRequestAdd = true, widgetCanPin = true)
 
     /** Everything a step asks for, done. */
     private fun FirstRunFacts.complete(step: FirstRunStep): FirstRunFacts = when (step) {
         FirstRunStep.KEYBOARD -> copy(imeEnabled = true, imeSelected = true)
         FirstRunStep.PERMISSIONS -> copy(microphone = true, notifications = true)
         FirstRunStep.PROVIDER -> copy(providerReady = true)
-        FirstRunStep.FOLDER -> copy(folderChosen = true)
+        FirstRunStep.FOLDER -> copy(folder = FirstRunFolder.WRITABLE)
         FirstRunStep.QUICK_LAUNCH -> copy(tileAdded = true)
     }
 
@@ -100,6 +101,42 @@ class FirstRunModelTest {
         val progress = FirstRun.skipAll(FirstRunProgress())
         assertTrue(progress.finished)
         assertEquals(FirstRunView.Finished, FirstRun.screen(progress, fresh))
+    }
+
+    @Test
+    fun `I have everything set up keeps no skipped marks`() {
+        // Possible only from a stored state written before the marks were cleared on the way back to welcome.
+        val progress = FirstRun.skipAll(FirstRunProgress(skipped = setOf(FirstRunStep.PERMISSIONS)))
+        assertEquals(FirstRunProgress(finished = true), progress)
+    }
+
+    @Test
+    fun `Next with no step on screen acts as Start`() {
+        val welcome = FirstRunProgress()
+        assertEquals(FirstRun.start(welcome, fresh), FirstRun.next(welcome, fresh))
+        assertEquals(FirstRunStep.KEYBOARD, FirstRun.next(welcome, fresh).at)
+    }
+
+    @Test
+    fun `Start begins at the first step not done, whatever was skipped before`() {
+        var progress = FirstRun.start(FirstRunProgress(), fresh)
+        progress = FirstRun.next(progress, fresh) // keyboard skipped
+        assertEquals(FirstRunStep.PERMISSIONS, progress.at)
+        progress = FirstRun.back(progress)
+        assertEquals(FirstRunStep.KEYBOARD, progress.at)
+        progress = FirstRun.back(progress)
+        assertNull(progress.at)
+        assertTrue(progress.skipped.isEmpty(), "back on the welcome screen forgets the skips")
+        assertEquals(FirstRunStep.KEYBOARD, FirstRun.start(progress, fresh).at)
+    }
+
+    @Test
+    fun `Start ignores skipped marks a stored welcome state still carries`() {
+        val stored = FirstRunProgress.decode("welcome,KEYBOARD")!!
+        assertEquals(setOf(FirstRunStep.KEYBOARD), stored.skipped)
+        val started = FirstRun.start(stored, fresh)
+        assertEquals(FirstRunStep.KEYBOARD, started.at)
+        assertTrue(started.skipped.isEmpty())
     }
 
     @Test
@@ -176,8 +213,28 @@ class FirstRunModelTest {
     fun `nothing stored, or nothing usable, decodes to null`() {
         assertNull(FirstRunProgress.decode(null))
         assertNull(FirstRunProgress.decode(""))
+        assertNull(FirstRunProgress.decode("   "))
         assertNull(FirstRunProgress.decode("SOMETHING_ELSE"))
         assertEquals(FirstRunProgress(at = FirstRunStep.FOLDER), FirstRunProgress.decode("FOLDER,GONE"))
+    }
+
+    @Test
+    fun `a stored welcome screen keeps its skipped steps`() {
+        assertEquals(FirstRunProgress(skipped = setOf(FirstRunStep.KEYBOARD)), FirstRunProgress.decode("welcome,KEYBOARD"))
+    }
+
+    @Test
+    fun `an unknown head decodes to null even with known skipped steps`() {
+        assertNull(FirstRunProgress.decode("GONE,KEYBOARD,FOLDER"))
+    }
+
+    @Test
+    fun `malformed text decodes to null or drops what it cannot read`() {
+        assertNull(FirstRunProgress.decode(","))
+        assertNull(FirstRunProgress.decode(",KEYBOARD"))
+        assertNull(FirstRunProgress.decode("keyboard"), "step names are case-sensitive")
+        assertEquals(FirstRunProgress(finished = true), FirstRunProgress.decode("finished,,"))
+        assertEquals(FirstRunProgress(at = FirstRunStep.PROVIDER, skipped = setOf(FirstRunStep.KEYBOARD)), FirstRunProgress.decode("PROVIDER,KEYBOARD,KEYBOARD"))
     }
 
     @Test
@@ -189,6 +246,15 @@ class FirstRunModelTest {
         val atWelcome = FirstRun.back(atKeyboard)
         assertNull(atWelcome.at)
         assertFalse(FirstRun.handlesBack(atWelcome))
+    }
+
+    @Test
+    fun `back on the welcome screen and once finished changes nothing`() {
+        val welcome = FirstRunProgress(skipped = setOf(FirstRunStep.FOLDER))
+        assertEquals(welcome, FirstRun.back(welcome))
+        val finished = FirstRunProgress(finished = true, skipped = setOf(FirstRunStep.FOLDER))
+        assertEquals(finished, FirstRun.back(finished))
+        assertFalse(FirstRun.handlesBack(finished))
     }
 
     @Test
@@ -227,6 +293,126 @@ class FirstRunModelTest {
     }
 
     @Test
+    fun `quick launch emphasizes the first item that has a button`() {
+        fun emphasized(tile: Boolean, widget: Boolean, facts: FirstRunFacts = fresh) =
+            FirstRun.items(FirstRunStep.QUICK_LAUNCH, facts.copy(tileCanRequestAdd = tile, widgetCanPin = widget))
+                .filter { it.emphasized }.map { it.item }
+
+        assertEquals(listOf(FirstRunItem.TILE), emphasized(tile = true, widget = true))
+        assertEquals(listOf(FirstRunItem.WIDGET), emphasized(tile = false, widget = true), "Android 8 to 12: no tile dialog")
+        assertEquals(listOf(FirstRunItem.TILE), emphasized(tile = true, widget = false), "a launcher without pinning")
+        assertEquals(emptyList(), emphasized(tile = false, widget = false))
+        assertEquals(emptyList(), emphasized(tile = false, widget = true, facts = fresh.copy(widgetPlaced = true)))
+
+        val items = FirstRun.items(FirstRunStep.QUICK_LAUNCH, fresh.copy(tileCanRequestAdd = false))
+        assertFalse(items[0].available)
+        assertTrue(items[1].available)
+    }
+
+    @Test
+    fun `the provider and the folder have no items`() {
+        assertEquals(emptyList(), FirstRun.items(FirstRunStep.PROVIDER, fresh))
+        assertEquals(emptyList(), FirstRun.items(FirstRunStep.FOLDER, fresh))
+    }
+
+    @Test
+    fun `a half-answered permissions step emphasizes what is left`() {
+        val micOnly = FirstRun.items(FirstRunStep.PERMISSIONS, fresh.copy(microphone = true))
+        assertTrue(micOnly[0].done)
+        assertFalse(micOnly[0].emphasized)
+        assertFalse(micOnly[1].done)
+        assertTrue(micOnly[1].emphasized)
+        assertFalse(fresh.copy(microphone = true).isDone(FirstRunStep.PERMISSIONS))
+
+        val notificationsOnly = FirstRun.items(FirstRunStep.PERMISSIONS, fresh.copy(notifications = true))
+        assertTrue(notificationsOnly[0].emphasized)
+        assertTrue(notificationsOnly[1].done)
+        assertFalse(fresh.copy(notifications = true).isDone(FirstRunStep.PERMISSIONS))
+    }
+
+    // --- Folder --------------------------------------------------------------------------------------------
+
+    @Test
+    fun `only a folder that can take notes answers the folder step`() {
+        assertTrue(fresh.copy(folder = FirstRunFolder.WRITABLE).isDone(FirstRunStep.FOLDER))
+        for (folder in listOf(FirstRunFolder.NONE, FirstRunFolder.CHECKING, FirstRunFolder.UNUSABLE)) {
+            assertFalse(fresh.copy(folder = folder).isDone(FirstRunStep.FOLDER), "$folder")
+        }
+    }
+
+    @Test
+    fun `a saved folder that cannot take notes keeps its step on screen with Skip`() {
+        val facts = fresh.copy(folder = FirstRunFolder.UNUSABLE)
+        assertFalse(stepOf(FirstRunProgress(at = FirstRunStep.FOLDER), facts).done)
+        val progress = FirstRun.next(FirstRunProgress(at = FirstRunStep.FOLDER), facts)
+        assertEquals(setOf(FirstRunStep.FOLDER), progress.skipped)
+    }
+
+    @Test
+    fun `the folder's access becomes its state`() {
+        assertEquals(FirstRunFolder.NONE, FirstRunFolder.of(saved = false, access = null))
+        assertEquals(FirstRunFolder.NONE, FirstRunFolder.of(saved = false, access = FolderAccess.WRITABLE))
+        assertEquals(FirstRunFolder.CHECKING, FirstRunFolder.of(saved = true, access = null))
+        assertEquals(FirstRunFolder.WRITABLE, FirstRunFolder.of(saved = true, access = FolderAccess.WRITABLE))
+        for (access in listOf(FolderAccess.NO_PERMISSION, FolderAccess.UNREACHABLE, FolderAccess.READ_ONLY)) {
+            assertEquals(FirstRunFolder.UNUSABLE, FirstRunFolder.of(saved = true, access = access), "$access")
+        }
+    }
+
+    // --- Provider key check --------------------------------------------------------------------------------
+
+    @Test
+    fun `a key check applies only while the field holds exactly its key at the same provider`() {
+        val check = KeyCheck.of("groq", "  test-key-not-real-1 ")!!
+        assertEquals("test-key-not-real-1", check.key)
+        assertTrue(check.appliesTo("groq", "test-key-not-real-1"))
+        assertTrue(check.appliesTo("groq", " test-key-not-real-1\n"), "the same key, spaces around it")
+        assertFalse(check.appliesTo("groq", "test-key-not-real-12"), "typed on after the check started")
+        assertFalse(check.appliesTo("groq", "test-key-not-real-2"), "another key pasted")
+        assertFalse(check.appliesTo("groq", ""), "the field emptied")
+        assertFalse(check.appliesTo("openai", "test-key-not-real-1"), "another provider picked")
+    }
+
+    @Test
+    fun `an empty field starts no check`() {
+        assertNull(KeyCheck.of("groq", ""))
+        assertNull(KeyCheck.of("groq", "   "))
+    }
+
+    @Test
+    fun `a key check never prints its key`() {
+        val check = KeyCheck.of("groq", "test-key-not-real-1")!!
+        assertFalse("test-key-not-real-1" in check.toString())
+    }
+
+    // --- Notifications on the home screen -----------------------------------------------------------------
+
+    @Test
+    fun `the home screen asks for notifications once the first run is over and they were never answered`() {
+        val over = FirstRunProgress(finished = true)
+        assertTrue(FirstRun.asksForNotifications(over, notificationsNeedPermission = true, granted = false, answered = false))
+    }
+
+    @Test
+    fun `the home screen does not ask in any other case`() {
+        val over = FirstRunProgress(finished = true)
+        fun asks(
+            progress: FirstRunProgress = over,
+            needs: Boolean = true,
+            granted: Boolean = false,
+            answered: Boolean = false,
+        ) = FirstRun.asksForNotifications(progress, needs, granted, answered)
+
+        assertFalse(asks(progress = FirstRunProgress(at = FirstRunStep.PERMISSIONS)), "the first run is still on")
+        assertFalse(asks(progress = FirstRunProgress()), "the welcome screen")
+        assertFalse(asks(needs = false), "before Android 13")
+        assertFalse(asks(granted = true), "already allowed")
+        assertFalse(asks(answered = true), "answered before")
+        assertFalse(asks(progress = over.copy(skipped = setOf(FirstRunStep.PERMISSIONS))), "the permissions step was skipped")
+        assertTrue(asks(progress = over.copy(skipped = setOf(FirstRunStep.FOLDER))), "another step skipped")
+    }
+
+    @Test
     fun `a keyboard chosen but not enabled does not count as chosen`() {
         val items = FirstRun.items(FirstRunStep.KEYBOARD, fresh.copy(imeSelected = true))
         assertFalse(items[1].done)
@@ -258,6 +444,24 @@ class FirstRunModelTest {
         assertFalse(FirstRun.needsFirstRun(null, newApp.copy(imeSetUp = true)))
         assertFalse(FirstRun.needsFirstRun(null, newApp.copy(folderChosen = true)))
         assertFalse(FirstRun.needsFirstRun(null, newApp.copy(providerKeySaved = true)))
+    }
+
+    @Test
+    fun `a fresh legacy install is decided as the welcome screen, a set-up one as finished`() {
+        assertEquals(FirstRunProgress(), FirstRun.resolve(stored = null) { newApp })
+        assertEquals(FirstRunProgress(finished = true), FirstRun.resolve(stored = null) { newApp.copy(imeSetUp = true) })
+    }
+
+    @Test
+    fun `a stored state is kept as it is and the app is not looked at`() {
+        val inProgress = FirstRunProgress(at = FirstRunStep.PROVIDER, skipped = setOf(FirstRunStep.KEYBOARD))
+        assertEquals(inProgress, FirstRun.resolve(inProgress) { error("legacy read with a stored state") })
+    }
+
+    @Test
+    fun `an in-progress stored state needs the first run, even for an app set up before`() {
+        assertTrue(FirstRun.needsFirstRun(FirstRunProgress(), newApp.copy(imeSetUp = true, providerKeySaved = true)))
+        assertTrue(FirstRun.needsFirstRun(FirstRunProgress(at = FirstRunStep.KEYBOARD, skipped = setOf(FirstRunStep.FOLDER)), newApp))
     }
 
     @Test

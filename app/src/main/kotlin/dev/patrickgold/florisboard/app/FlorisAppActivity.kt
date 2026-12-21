@@ -189,7 +189,7 @@ class FlorisAppActivity : ComponentActivity() {
         // would rebuild the graph and reset the back stack (which is why finishing setup used to drop
         // any onward navigation). Completing setup navigates explicitly instead.
         val startDestination = remember {
-            dev.patrickgold.florisboard.dictate.capture.ui.firstrun.FirstRunGate.startDestination(this@FlorisAppActivity) // Shepit: first run, then the home screen
+            dev.patrickgold.florisboard.dictate.capture.ui.firstrun.FirstRunGate.startDestination() // Shepit: first run, then the home screen
         }
 
         // After the onboarding's optional floating-button step finishes setup, jump on to the

@@ -13,8 +13,11 @@ package dev.patrickgold.florisboard.dictate.capture.ui.firstrun
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.util.Log
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,13 +34,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -55,6 +58,10 @@ import dev.patrickgold.florisboard.app.setup.isProviderConfigured
 import dev.patrickgold.florisboard.dictate.capture.CaptureSettings
 import dev.patrickgold.florisboard.dictate.capture.VoiceNotes
 import dev.patrickgold.florisboard.dictate.capture.ui.home.ShepitHomeRoutes
+import dev.patrickgold.florisboard.dictate.capture.ui.notes.NotesIcon
+import dev.patrickgold.florisboard.dictate.capture.ui.notes.NotesIconImage
+import dev.patrickgold.florisboard.dictate.capture.ui.notes.VoiceNotesSystem
+import dev.patrickgold.florisboard.dictate.capture.ui.notes.canPin
 import dev.patrickgold.florisboard.dictate.capture.ui.theme.ShepitIcons
 import dev.patrickgold.florisboard.dictate.capture.ui.theme.ShepitTheme
 import dev.patrickgold.florisboard.dictate.capture.ui.theme.headlineWithItalic
@@ -64,14 +71,15 @@ import dev.patrickgold.florisboard.dictate.provider.LocalModelManager
 import dev.patrickgold.florisboard.lib.compose.LocalPreviewFieldController
 import dev.patrickgold.florisboard.lib.util.InputMethodUtils
 import dev.patrickgold.jetpref.datastore.model.collectAsState
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 import org.florisboard.lib.compose.stringRes
 
 /**
  * The first run (mockup 01): the welcome screen and five steps, one question each. [FirstRun] decides the
  * order from what the phone says is done; this screen reads those facts again whenever it comes back, so a
  * system screen or dialog that set something up shows as done on return. Where the user is lives in
- * [FirstRunGate], written on every move, so a rotation or a process death lands on the same step.
+ * [FirstRunGate], written on every move, so a rotation or a process death lands on the same step. Once the
+ * progress is finished, an effect stores the end and goes to the home screen.
  *
  * Every system dialog stays the system's: the keyboard list and picker, the permission dialogs, the folder
  * picker, and the dialogs that add the tile and pin the widget.
@@ -80,7 +88,6 @@ import org.florisboard.lib.compose.stringRes
 fun FirstRunScreen() {
     val context = LocalContext.current
     val navController = LocalNavController.current
-    val scope = rememberCoroutineScope()
     val previewField = LocalPreviewFieldController.current
     SideEffect { previewField?.isVisible = false }
 
@@ -92,25 +99,43 @@ fun FirstRunScreen() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     var permissionAnswers by remember { mutableIntStateOf(0) }
-    val facts = rememberFacts(context, refresh = resumes + permissionAnswers)
+    // The folder is looked at once here, for the step's answer and for the folder step's card.
+    val notes = remember(context) { VoiceNotes.settings(context) }
+    val folder by remember(notes) { notes.observeFolder() }.collectAsStateWithLifecycle(initialValue = notes.notesFolder)
+    val folderInfo by produceState<Pair<Uri, VoiceNotesSystem.FolderInfo>?>(null, folder, resumes) {
+        value = folder?.let { it to VoiceNotesSystem.inspectFolder(context, it) }
+    }
+    val inspected = folderInfo?.takeIf { it.first == folder }?.second
+    val facts = rememberFacts(
+        context,
+        refresh = resumes + permissionAnswers,
+        folder = FirstRunFolder.of(saved = folder != null, access = inspected?.access),
+    )
     // The widgets' placement is asked of the system, which also redraws them for a permission that changed.
     LaunchedEffect(resumes) { CaptureWidgets.requestUpdate(context) }
 
-    var progress by remember { mutableStateOf(FirstRunGate.progress(context)) }
-    var finishing by remember { mutableStateOf(false) }
+    // The progress is in memory since FlorisAppActivity awaited FirstRunGate.resolve: no file is read here.
+    var progress by remember { mutableStateOf(FirstRunGate.progress()) }
     val move: (FirstRunProgress) -> Unit = move@{ to ->
-        if (finishing) return@move
+        if (progress.finished) return@move
         progress = to
-        if (!to.finished) {
-            FirstRunGate.store(context, to)
-            return@move
+        if (!to.finished) FirstRunGate.store(context, to)
+    }
+    // The end is stored, then the home screen opens. A store that fails is logged without user data, and the
+    // user still reaches the home screen. launchSingleTop keeps a second run of this effect (after a rotation
+    // in between) from stacking a second home screen.
+    LaunchedEffect(progress.finished) {
+        if (!progress.finished) return@LaunchedEffect
+        try {
+            FirstRunGate.finish(context, progress)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Storing the end of the first run failed: ${e.javaClass.simpleName}")
         }
-        finishing = true
-        scope.launch {
-            FirstRunGate.finish(context, to)
-            navController.navigate(ShepitHomeRoutes.Home) {
-                popUpTo(FirstRunRoutes.Screen) { inclusive = true }
-            }
+        navController.navigate(ShepitHomeRoutes.Home) {
+            popUpTo(FirstRunRoutes.Screen) { inclusive = true }
+            launchSingleTop = true
         }
     }
 
@@ -192,19 +217,26 @@ fun FirstRunScreen() {
                     FirstRunStep.KEYBOARD -> KeyboardStep(stepLabel, facts)
                     FirstRunStep.PERMISSIONS -> PermissionsStep(stepLabel, facts, onAnswered = { permissionAnswers++ })
                     FirstRunStep.PROVIDER -> ProviderStep(stepLabel)
-                    FirstRunStep.FOLDER -> FolderStep(stepLabel, resumes)
+                    FirstRunStep.FOLDER -> FolderStep(stepLabel, folder, inspected)
                     FirstRunStep.QUICK_LAUNCH -> QuickLaunchStep(stepLabel, facts)
                 }
             }
         }
-        // The home screen is on its way.
-        FirstRunView.Finished -> Box(Modifier.fillMaxSize())
+        // The home screen is on its way: the paper and a loader, for the moment the end is stored.
+        FirstRunView.Finished -> Box(
+            modifier = Modifier.fillMaxSize().background(colors.paper),
+            contentAlignment = Alignment.Center,
+        ) {
+            NotesIconImage(NotesIcon.LOADER, colors.ink3, 24.dp)
+        }
     }
 }
 
+private const val TAG = "FirstRunScreen"
+
 /** What is set up, read from the system and the app's settings; [refresh] changes whenever it must be read again. */
 @Composable
-private fun rememberFacts(context: Context, refresh: Int): FirstRunFacts {
+private fun rememberFacts(context: Context, refresh: Int, folder: FirstRunFolder): FirstRunFacts {
     val imeEnabled by InputMethodUtils.observeIsFlorisboardEnabled(foregroundOnly = true)
     val imeSelected by InputMethodUtils.observeIsFlorisboardSelected(foregroundOnly = true)
     val notificationsNeedPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
@@ -217,16 +249,15 @@ private fun rememberFacts(context: Context, refresh: Int): FirstRunFacts {
     val prefs by FlorisPreferenceStore
     val accounts by prefs.dictate.providerAccounts.collectAsState()
     val activeId by prefs.dictate.transcriptionProviderId.collectAsState()
-    val installedTick by LocalModelDownloads.installedTick.collectAsState()
+    val installedTick by LocalModelDownloads.installedTick.collectAsStateWithLifecycle()
     val providerReady = remember(accounts, activeId, installedTick) {
         isProviderConfigured(accounts, activeId) { LocalModelManager.isInstalled(context, it) }
     }
 
-    val notes = remember(context) { VoiceNotes.settings(context) }
-    val folder by remember(notes) { notes.observeFolder() }.collectAsStateWithLifecycle(initialValue = notes.notesFolder)
     val capture = remember(context) { CaptureSettings.get(context) }
-    val tileAdded by remember(capture) { capture.observeTileAdded() }.collectAsState(initial = capture.tileAdded)
-    val widgetPlaced by CaptureWidgets.placed.collectAsState()
+    val tileAdded by remember(capture) { capture.observeTileAdded() }.collectAsStateWithLifecycle(initialValue = capture.tileAdded)
+    val widgetPlaced by CaptureWidgets.placed.collectAsStateWithLifecycle()
+    val widgetCanPin = remember(context) { canPin(context) }
 
     return FirstRunFacts(
         imeEnabled = imeEnabled,
@@ -235,9 +266,11 @@ private fun rememberFacts(context: Context, refresh: Int): FirstRunFacts {
         notificationsNeedPermission = notificationsNeedPermission,
         notifications = notifications,
         providerReady = providerReady,
-        folderChosen = folder != null,
+        folder = folder,
         tileAdded = tileAdded,
         widgetPlaced = widgetPlaced,
+        tileCanRequestAdd = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
+        widgetCanPin = widgetCanPin,
     )
 }
 

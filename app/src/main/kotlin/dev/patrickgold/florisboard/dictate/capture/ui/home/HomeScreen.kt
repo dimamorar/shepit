@@ -78,6 +78,7 @@ import dev.patrickgold.florisboard.dictate.capture.CaptureStatusNotifier
 import dev.patrickgold.florisboard.dictate.capture.CaptureTrampolineActivity
 import dev.patrickgold.florisboard.dictate.capture.VoiceNotes
 import dev.patrickgold.florisboard.dictate.capture.recording.CaptureMode
+import dev.patrickgold.florisboard.dictate.capture.ui.firstrun.AskNotificationsOnce
 import dev.patrickgold.florisboard.dictate.capture.ui.notes.BodyPadding
 import dev.patrickgold.florisboard.dictate.capture.ui.notes.FolderLabel
 import dev.patrickgold.florisboard.dictate.capture.ui.notes.NotesDockButton
@@ -124,6 +125,8 @@ fun ShepitHomeScreen() {
     val scope = rememberCoroutineScope()
     val previewField = LocalPreviewFieldController.current
     SideEffect { previewField?.isVisible = false }
+    // Once, for an app that never answered the notification permission (Android 13 and later).
+    AskNotificationsOnce()
 
     // Read again whenever the screen comes back: the permission and the folder can change in the system's
     // own screens while the app is away.

@@ -16,7 +16,6 @@
     <string name="shepit_first_run_item_done">Готово</string>
     <string name="shepit_first_run_allowed">Разрешено</string>
     <string name="shepit_first_run_allow">Разрешить</string>
-    <string name="shepit_first_run_back">Назад</string>
 
     <string name="shepit_first_run_keyboard_title">Включи клавиатуру Shepit</string>
     <string name="shepit_first_run_keyboard_title_italic">Shepit</string>
@@ -58,6 +57,7 @@
     <string name="shepit_first_run_folder_none_subtitle">Откроется системный выбор папки</string>
     <string name="shepit_first_run_folder_choose">Выбрать</string>
     <string name="shepit_first_run_folder_change">Сменить</string>
+    <string name="shepit_first_run_folder_choose_again">Выбрать заново</string>
     <string name="shepit_first_run_folder_checking">Проверяю…</string>
     <string name="shepit_first_run_folder_sample_note">Позвонить Олегу насчёт договора до пятницы.</string>
 

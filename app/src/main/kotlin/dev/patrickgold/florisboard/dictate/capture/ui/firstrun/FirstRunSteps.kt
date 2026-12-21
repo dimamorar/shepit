@@ -39,9 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -62,7 +60,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.core.app.ActivityCompat
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.patrickgold.florisboard.R
 import dev.patrickgold.florisboard.app.FlorisAppActivity
 import dev.patrickgold.florisboard.app.FlorisPreferenceStore
@@ -82,7 +81,6 @@ import dev.patrickgold.florisboard.dictate.capture.ui.notes.NotesButton
 import dev.patrickgold.florisboard.dictate.capture.ui.notes.NotesPlaque
 import dev.patrickgold.florisboard.dictate.capture.ui.notes.TestWrite
 import dev.patrickgold.florisboard.dictate.capture.ui.notes.VoiceNotesSystem
-import dev.patrickgold.florisboard.dictate.capture.ui.notes.canPin
 import dev.patrickgold.florisboard.dictate.capture.ui.notes.folderLabelText
 import dev.patrickgold.florisboard.dictate.capture.ui.notes.requestAddTile
 import dev.patrickgold.florisboard.dictate.capture.ui.notes.requestPin
@@ -103,7 +101,10 @@ import dev.patrickgold.florisboard.lib.util.launchUrl
 import dev.patrickgold.jetpref.datastore.model.collectAsState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.florisboard.lib.compose.stringRes
@@ -125,14 +126,17 @@ internal fun KeyboardStep(stepLabel: String, facts: FirstRunFacts) {
         italic = stringRes(R.string.shepit_first_run_keyboard_title_italic),
         body = stringRes(R.string.shepit_first_run_keyboard_body),
     )
-    // Set when the system list is opened from here; cleared once the keyboard is on and the app is back.
+    // Set when the system list is opened from here. The poll runs only while the app is away in that list:
+    // it stops when the user comes back (enabled or not), when the step leaves the screen, and after it has
+    // brought the app to the front once. Each tap on "Enable in settings" starts it again.
     var awaitingEnable by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(awaitingEnable) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(awaitingEnable, lifecycle) {
         if (!awaitingEnable) return@LaunchedEffect
-        while (true) {
-            delay(ENABLE_POLL_MS)
+        val state = lifecycle.currentStateFlow
+        state.first { !it.isAtLeast(Lifecycle.State.RESUMED) }
+        while (!state.value.isAtLeast(Lifecycle.State.RESUMED)) {
             if (InputMethodUtils.isFlorisboardEnabled(context)) {
-                awaitingEnable = false
                 // The same flags as upstream's setup: back to this activity, not a second one.
                 context.launchActivity(FlorisAppActivity::class) {
                     it.flags = Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED or
@@ -141,7 +145,9 @@ internal fun KeyboardStep(stepLabel: String, facts: FirstRunFacts) {
                 }
                 break
             }
+            delay(ENABLE_POLL_MS)
         }
+        awaitingEnable = false
     }
     FirstRun.items(FirstRunStep.KEYBOARD, facts).forEachIndexed { i, state ->
         val enable = state.item == FirstRunItem.ENABLE_KEYBOARD
@@ -154,6 +160,7 @@ internal fun KeyboardStep(stepLabel: String, facts: FirstRunFacts) {
             { InputMethodUtils.showImePicker(context) }
         }
         val actionable = !state.done && state.available
+        val action = stringRes(if (enable) R.string.shepit_first_run_keyboard_enable else R.string.shepit_first_run_keyboard_select)
         OptCard(
             title = stringRes(if (enable) R.string.shepit_first_run_keyboard_enable_title else R.string.shepit_first_run_keyboard_select_title),
             subtitle = when {
@@ -163,11 +170,12 @@ internal fun KeyboardStep(stepLabel: String, facts: FirstRunFacts) {
             },
             selected = state.emphasized,
             onClick = if (actionable) onClick else null,
+            onClickLabel = action,
             leading = { NumBadge(number = i + 1, done = state.done) },
             trailing = {
                 if (actionable) {
                     NotesButton(
-                        text = stringRes(if (enable) R.string.shepit_first_run_keyboard_enable else R.string.shepit_first_run_keyboard_select),
+                        text = action,
                         onClick = onClick,
                         small = true,
                         ink = state.emphasized,
@@ -236,6 +244,7 @@ internal fun PermissionsStep(stepLabel: String, facts: FirstRunFacts, onAnswered
             title = stringRes(if (microphone) R.string.shepit_first_run_microphone_title else R.string.shepit_first_run_notifications_title),
             subtitle = stringRes(if (microphone) R.string.shepit_first_run_microphone_subtitle else R.string.shepit_first_run_notifications_subtitle),
             onClick = if (state.done) null else onClick,
+            onClickLabel = stringRes(R.string.shepit_first_run_allow),
             leading = { StepPlaque(icon = if (microphone) ShepitIcons.Mic else ShepitIcons.Bell) },
             trailing = {
                 if (state.done) {
@@ -248,6 +257,43 @@ internal fun PermissionsStep(stepLabel: String, facts: FirstRunFacts, onAnswered
     }
 }
 
+/**
+ * The home screen's one question about notifications ([FirstRun.asksForNotifications]): an app whose first
+ * run is over, on Android 13 and later, that never answered the permission, sees the system dialog once.
+ * The answer is stored where upstream's setup and the permissions step store it, so it is not asked again.
+ * Upstream's own Android 13 reset, which sent such an app back to its setup, no longer applies once the
+ * first run is over.
+ */
+@Composable
+fun AskNotificationsOnce() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val prefs by FlorisPreferenceStore
+    // Saved, so a rotation while the dialog is up does not ask a second time.
+    var asked by rememberSaveable { mutableStateOf(false) }
+    val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        scope.launch {
+            prefs.internal.notificationPermissionState.set(
+                if (granted) NotificationPermissionState.GRANTED else NotificationPermissionState.DENIED,
+            )
+        }
+    }
+    LaunchedEffect(Unit) {
+        if (asked) return@LaunchedEffect
+        val ask = FirstRun.asksForNotifications(
+            progress = FirstRunGate.progress(),
+            notificationsNeedPermission = true,
+            granted = isGranted(context, Manifest.permission.POST_NOTIFICATIONS),
+            answered = prefs.internal.notificationPermissionState.get() != NotificationPermissionState.NOT_SET,
+        )
+        if (ask) {
+            asked = true
+            request.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+}
+
 // --- 3. Provider (01 · 4) -------------------------------------------------------------------------------
 
 /**
@@ -256,6 +302,13 @@ internal fun PermissionsStep(stepLabel: String, facts: FirstRunFacts, onAnswered
  * connection" (`OpenAiCompatibleClient.checkCredentials`); only a key that passes is saved and made the active
  * transcription provider, as upstream's setup saves one. Everything else (on-device, Dictate Cloud, a server
  * of one's own, Azure with its own endpoint) is under "Other ways", upstream's provider settings.
+ *
+ * Any edit of the field and any other provider supersedes a check still running: it is cancelled, and a
+ * result that arrives anyway is dropped unless [KeyCheck.appliesTo] says it still answers what is on screen.
+ *
+ * The key on screen lives in `remember` only, never in saved instance state, and nothing derived from it (the
+ * check's error, which may quote the provider) is saved either: a rotation or a process death empties the
+ * field, and the user pastes again. Only the picked provider is saved.
  */
 @Composable
 internal fun ProviderStep(stepLabel: String) {
@@ -280,33 +333,47 @@ internal fun ProviderStep(stepLabel: String) {
     val preset = presets.firstOrNull { it.id == selectedId } ?: ProviderRegistry.GROQ
     val account = accounts.getOrEmpty(preset.id)
     // The key on screen before it is checked; empty once it is saved, when the saved one shows masked.
-    var key by rememberSaveable(selectedId) { mutableStateOf("") }
-    // Raised to ask for a check; saved, so a check cut short by a rotation runs again.
-    var checkRequest by rememberSaveable(selectedId) { mutableIntStateOf(0) }
-    var works by rememberSaveable(selectedId) { mutableStateOf(false) }
-    var failure by rememberSaveable(selectedId) { mutableStateOf<String?>(null) }
-    var checking by remember(selectedId) { mutableStateOf(false) }
+    var key by remember { mutableStateOf("") }
+    var works by remember { mutableStateOf(false) }
+    var failure by remember { mutableStateOf<String?>(null) }
+    var checking by remember { mutableStateOf(false) }
+    var running by remember { mutableStateOf<Job?>(null) }
     var pasteHint by remember { mutableStateOf<String?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
 
-    LaunchedEffect(selectedId, checkRequest) {
-        val candidate = key.trim()
-        if (checkRequest == 0 || candidate.isEmpty()) return@LaunchedEffect
-        checking = true
+    fun supersede() {
+        running?.cancel()
+        running = null
+        checking = false
         works = false
         failure = null
-        val outcome = checkKey(preset, candidate) { prefs.dictate.dictateProxyConfig() }
-        if (outcome == null) {
-            prefs.dictate.providerAccounts.set(prefs.dictate.providerAccounts.get().edit(preset.id) { it.copy(apiKey = candidate) })
-            prefs.dictate.transcriptionProviderId.set(preset.id)
-            if (preset.capabilities.chat) prefs.dictate.rewordingProviderId.set(preset.id)
-            works = true
-            key = ""
-        } else {
-            failure = outcome.describe(context)
+    }
+    fun startCheck() {
+        val check = KeyCheck.of(preset.id, key) ?: return
+        val checked = preset
+        supersede()
+        checking = true
+        running = scope.launch {
+            val outcome = checkKey(checked, check.key) { prefs.dictate.dictateProxyConfig() }
+            // An edit or another provider cancelled this check while the request was out; a result that
+            // arrives anyway is dropped unless the field still holds exactly the checked key.
+            ensureActive()
+            val applies = check.appliesTo(selectedId, key)
+            if (applies && outcome == null) {
+                prefs.dictate.providerAccounts.set(prefs.dictate.providerAccounts.get().edit(checked.id) { it.copy(apiKey = check.key) })
+                prefs.dictate.transcriptionProviderId.set(checked.id)
+                if (checked.capabilities.chat) prefs.dictate.rewordingProviderId.set(checked.id)
+                ensureActive()
+                if (check.appliesTo(selectedId, key)) {
+                    works = true
+                    key = ""
+                }
+            } else if (applies && outcome != null) {
+                failure = outcome.describe(context)
+            }
+            checking = false
+            running = null
         }
-        checking = false
-        checkRequest = 0
     }
 
     val model = account.transcriptionModel.ifBlank { preset.defaultTranscriptionModel.orEmpty() }
@@ -315,6 +382,7 @@ internal fun ProviderStep(stepLabel: String) {
             title = preset.displayName,
             subtitle = model.ifBlank { null },
             onClick = { menuOpen = true },
+            onClickLabel = stringRes(R.string.shepit_first_run_provider_choose),
             leading = { StepPlaque(icon = ShepitIcons.AudioLines) },
             trailing = {
                 ShepitIcon(
@@ -331,6 +399,11 @@ internal fun ProviderStep(stepLabel: String) {
                     text = { Text(option.displayName) },
                     onClick = {
                         menuOpen = false
+                        if (option.id != selectedId) {
+                            supersede()
+                            key = ""
+                            pasteHint = null
+                        }
                         selectedId = option.id
                         // A provider that already has a key needs nothing more: picking it here makes it active.
                         if (option.id != activeId && accounts.getOrEmpty(option.id).hasKey) {
@@ -350,20 +423,20 @@ internal fun ProviderStep(stepLabel: String) {
         value = key,
         saved = account.apiKey.takeIf { account.hasKey },
         onValueChange = {
+            if (it != key) supersede()
             key = it
-            works = false
-            failure = null
             pasteHint = null
         },
-        onDone = { if (key.isNotBlank()) checkRequest++ },
+        onDone = { startCheck() },
         onPaste = {
             val pasted = readClipboard(context)?.trim()
             if (pasted.isNullOrEmpty()) {
                 pasteHint = clipboardEmpty
             } else {
+                supersede()
                 key = pasted
                 pasteHint = null
-                checkRequest++
+                startCheck()
             }
         },
     )
@@ -415,29 +488,32 @@ private fun KeyField(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = stringRes(R.string.shepit_first_run_key_label), style = ShepitTheme.type.caption.copy(fontSize = 12.sp), color = colors.ink3)
-            val placeholder = saved?.let { KeyMask.mask(it) } ?: stringRes(R.string.shepit_first_run_key_placeholder)
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                singleLine = true,
-                textStyle = mono.copy(color = colors.ink),
-                cursorBrush = SolidColor(colors.ink),
-                visualTransformation = KeyMask,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { onDone() }),
-                decorationBox = { inner ->
+        val label = stringRes(R.string.shepit_first_run_key_label)
+        val placeholder = saved?.let { KeyMask.mask(it) } ?: stringRes(R.string.shepit_first_run_key_placeholder)
+        // The label is drawn inside the field's decoration, so it is part of the field: TalkBack reads
+        // "API key" with it, and a tap on the label focuses the field.
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            textStyle = mono.copy(color = colors.ink),
+            cursorBrush = SolidColor(colors.ink),
+            visualTransformation = KeyMask,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { onDone() }),
+            decorationBox = { inner ->
+                Column {
+                    Text(text = label, style = ShepitTheme.type.caption.copy(fontSize = 12.sp), color = colors.ink3)
                     Box {
                         if (value.isEmpty()) {
                             Text(text = placeholder, style = mono, color = if (saved != null) colors.ink else colors.ink3, maxLines = 1)
                         }
                         inner()
                     }
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+                }
+            },
+            modifier = Modifier.weight(1f),
+        )
         NotesButton(
             text = stringRes(R.string.shepit_first_run_key_paste),
             onClick = onPaste,
@@ -509,10 +585,12 @@ private fun readClipboard(context: Context): String? {
 
 /**
  * The system folder picker, and under the folder the file a note becomes: its name and its text come from
- * [NoteFileName] and [NoteContent], the code that writes notes, for the present moment.
+ * [NoteFileName] and [NoteContent], the code that writes notes, for the present moment. [folder] is the saved
+ * folder and [inspected] what the screen found when it looked at it (null while it looks). A folder that
+ * cannot take notes stays amber with an ink "Choose again", and does not answer the step.
  */
 @Composable
-internal fun FolderStep(stepLabel: String, resumes: Int) {
+internal fun FolderStep(stepLabel: String, folder: Uri?, inspected: VoiceNotesSystem.FolderInfo?) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     StepHeader(
@@ -521,11 +599,6 @@ internal fun FolderStep(stepLabel: String, resumes: Int) {
         italic = stringRes(R.string.shepit_first_run_folder_title_italic),
         body = stringRes(R.string.shepit_first_run_folder_body),
     )
-    val settings = remember(context) { VoiceNotes.settings(context) }
-    val folder by remember(settings) { settings.observeFolder() }.collectAsStateWithLifecycle(initialValue = settings.notesFolder)
-    val info by produceState<Pair<Uri, VoiceNotesSystem.FolderInfo>?>(null, folder, resumes) {
-        value = folder?.let { it to VoiceNotesSystem.inspectFolder(context, it) }
-    }
     val chooseFailed = stringRes(R.string.shepit_notes_choose_failed)
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) {
@@ -538,13 +611,13 @@ internal fun FolderStep(stepLabel: String, resumes: Int) {
     }
 
     val current = folder
-    val inspected = info?.takeIf { it.first == current }?.second
     when {
         current == null -> OptCard(
             title = stringRes(R.string.shepit_first_run_folder_none_title),
             subtitle = stringRes(R.string.shepit_first_run_folder_none_subtitle),
             selected = true,
             onClick = { picker.launch(null) },
+            onClickLabel = stringRes(R.string.shepit_first_run_folder_choose),
             leading = { StepPlaque(icon = ShepitIcons.FolderPlus) },
             trailing = { NotesButton(text = stringRes(R.string.shepit_first_run_folder_choose), onClick = { picker.launch(null) }, small = true, ink = true) },
         )
@@ -555,11 +628,19 @@ internal fun FolderStep(stepLabel: String, resumes: Int) {
         )
         else -> {
             val card = FolderCardModel.of(inspected.label, inspected.access, TestWrite.NotRun)
+            val writable = inspected.access == FolderAccess.WRITABLE
             OptCard(
                 title = folderLabelText(inspected.label),
                 subtitle = stringRes(card.status.textRes),
-                leading = { NotesPlaque(card.status.icon, if (inspected.access == FolderAccess.WRITABLE) ShepitTone.SAVED else ShepitTone.NEEDS_ACTION) },
-                trailing = { NotesButton(text = stringRes(R.string.shepit_first_run_folder_change), onClick = { picker.launch(current) }, small = true) },
+                leading = { NotesPlaque(card.status.icon, if (writable) ShepitTone.SAVED else ShepitTone.NEEDS_ACTION) },
+                trailing = {
+                    NotesButton(
+                        text = stringRes(if (writable) R.string.shepit_first_run_folder_change else R.string.shepit_first_run_folder_choose_again),
+                        onClick = { picker.launch(current) },
+                        small = true,
+                        ink = !writable,
+                    )
+                },
             )
         }
     }
@@ -589,14 +670,13 @@ internal fun QuickLaunchStep(stepLabel: String, facts: FirstRunFacts) {
         body = stringRes(R.string.shepit_first_run_quick_body),
     )
     val settings = remember(context) { CaptureSettings.get(context) }
-    val canPinWidget = remember(context) { canPin(context) }
     // The microphone is the permissions step's question: here the tile row only offers to add the tile.
     val tile = TileRowModel.of(
         hasMicrophone = true,
         tileAdded = facts.tileAdded,
-        canRequestAdd = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
+        canRequestAdd = facts.tileCanRequestAdd,
     )
-    val widget = WidgetRowModel.of(placed = facts.widgetPlaced, canPin = canPinWidget)
+    val widget = WidgetRowModel.of(placed = facts.widgetPlaced, canPin = facts.widgetCanPin)
     val tileFailed = stringRes(R.string.shepit_tile_add_failed)
     val widgetFailed = stringRes(R.string.shepit_widget_add_failed)
     val addTile = {
@@ -625,6 +705,7 @@ internal fun QuickLaunchStep(stepLabel: String, facts: FirstRunFacts) {
                 },
             ),
             onClick = if (canAdd) onAdd else null,
+            onClickLabel = stringRes(if (isTile) R.string.shepit_tile_row_add else R.string.shepit_widget_row_add),
             leading = { StepPlaque(icon = if (isTile) ShepitIcons.PanelTop else ShepitIcons.LayoutGrid) },
             trailing = {
                 when {

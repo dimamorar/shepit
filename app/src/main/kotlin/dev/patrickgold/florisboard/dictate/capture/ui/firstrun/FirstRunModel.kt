@@ -10,6 +10,8 @@
 
 package dev.patrickgold.florisboard.dictate.capture.ui.firstrun
 
+import dev.patrickgold.florisboard.dictate.capture.ui.notes.FolderAccess
+
 /*
  * The first run's order, in plain Kotlin (mockup 01, Beads `shepit-cf8.8`). The screen feeds in what the
  * phone says is done ([FirstRunFacts]) and where the user is ([FirstRunProgress], stored so it survives a
@@ -39,17 +41,44 @@ data class FirstRunFacts(
     val notifications: Boolean = false,
     /** The active transcription provider can be used: upstream's `isProviderConfigured`. */
     val providerReady: Boolean = false,
-    val folderChosen: Boolean = false,
+    val folder: FirstRunFolder = FirstRunFolder.NONE,
     val tileAdded: Boolean = false,
     val widgetPlaced: Boolean = false,
+    /** Android 13 and later: the system has a dialog that adds the tile. */
+    val tileCanRequestAdd: Boolean = false,
+    /** The launcher has a dialog that pins the widget. */
+    val widgetCanPin: Boolean = false,
 ) {
     /** Whether [step] needs nothing more from the user. */
     fun isDone(step: FirstRunStep): Boolean = when (step) {
         FirstRunStep.KEYBOARD -> imeEnabled && imeSelected
         FirstRunStep.PERMISSIONS -> microphone && (!notificationsNeedPermission || notifications)
         FirstRunStep.PROVIDER -> providerReady
-        FirstRunStep.FOLDER -> folderChosen
+        FirstRunStep.FOLDER -> folder == FirstRunFolder.WRITABLE
         FirstRunStep.QUICK_LAUNCH -> tileAdded || widgetPlaced
+    }
+}
+
+/** The notes folder as the folder step sees it: only a folder that can take notes answers the step. */
+enum class FirstRunFolder {
+    /** No folder is saved. */
+    NONE,
+
+    /** A folder is saved and is being looked at. */
+    CHECKING,
+    WRITABLE,
+
+    /** A folder is saved but cannot take notes: no permission, not reachable, or read-only. */
+    UNUSABLE;
+
+    companion object {
+        /** The folder from whether one is [saved] and its [access], null while it is still being looked at. */
+        fun of(saved: Boolean, access: FolderAccess?): FirstRunFolder = when {
+            !saved -> NONE
+            access == null -> CHECKING
+            access == FolderAccess.WRITABLE -> WRITABLE
+            else -> UNUSABLE
+        }
     }
 }
 
@@ -151,9 +180,12 @@ object FirstRun {
         else -> !legacy.alreadySetUp
     }
 
-    /** "Start" on the welcome screen: the first step that is not done yet; none left, and it is over. */
+    /**
+     * "Start" on the welcome screen: the first step that is not done yet, whatever was skipped before the user
+     * came back to the welcome screen; none left, and it is over.
+     */
     fun start(progress: FirstRunProgress, facts: FirstRunFacts): FirstRunProgress =
-        moveFrom(index = -1, progress, facts)
+        moveFrom(index = -1, progress.copy(skipped = emptySet()), facts)
 
     /**
      * "Next", "Skip", or "Done" on [progress]'s step. A step left unfinished is remembered as skipped; one
@@ -165,13 +197,21 @@ object FirstRun {
         return moveFrom(index = at.ordinal, progress.copy(skipped = skipped), facts)
     }
 
-    /** "I have everything set up" on the welcome screen: over at once. */
-    fun skipAll(progress: FirstRunProgress): FirstRunProgress = progress.copy(at = null, finished = true)
+    /**
+     * "I have everything set up" on the welcome screen: over at once. Nothing counts as skipped: the user said
+     * everything is set up, and skipped no question.
+     */
+    fun skipAll(progress: FirstRunProgress): FirstRunProgress = FirstRunProgress(finished = true)
 
-    /** System back: the step before, whatever its state, or the welcome screen from the first step. */
+    /**
+     * System back: the step before, whatever its state, or the welcome screen from the first step. Back on the
+     * welcome screen the skipped steps are forgotten, so "Start" walks every step not done again.
+     */
     fun back(progress: FirstRunProgress): FirstRunProgress {
+        if (progress.finished) return progress
         val at = progress.at ?: return progress
-        return progress.copy(at = STEPS.getOrNull(at.ordinal - 1))
+        val before = STEPS.getOrNull(at.ordinal - 1) ?: return FirstRunProgress()
+        return progress.copy(at = before)
     }
 
     /** Whether system back stays inside the first run: it does on every step, not on the welcome screen. */
@@ -205,9 +245,10 @@ object FirstRun {
                 Triple(FirstRunItem.MICROPHONE, facts.microphone, true),
                 if (facts.notificationsNeedPermission) Triple(FirstRunItem.NOTIFICATIONS, facts.notifications, true) else null,
             )
+            // Without the system's dialog an item has no button: its card says how to add it by hand.
             FirstRunStep.QUICK_LAUNCH -> listOf(
-                Triple(FirstRunItem.TILE, facts.tileAdded, true),
-                Triple(FirstRunItem.WIDGET, facts.widgetPlaced, true),
+                Triple(FirstRunItem.TILE, facts.tileAdded, facts.tileCanRequestAdd),
+                Triple(FirstRunItem.WIDGET, facts.widgetPlaced, facts.widgetCanPin),
             )
             FirstRunStep.PROVIDER, FirstRunStep.FOLDER -> emptyList()
         }
@@ -216,6 +257,32 @@ object FirstRun {
             FirstRunItemState(item, done = done, emphasized = i == first, available = available)
         }
     }
+
+    /**
+     * What the stored [stored] state, or its absence, decides on a start: the stored state when there is one;
+     * otherwise the welcome screen for a new app and the end for one that was set up before ([needsFirstRun]).
+     * [legacy] is read only when nothing is stored.
+     */
+    fun resolve(stored: FirstRunProgress?, legacy: () -> LegacySetup): FirstRunProgress = when {
+        stored != null -> stored
+        needsFirstRun(stored = null, legacy()) -> FirstRunProgress()
+        else -> FirstRunProgress(finished = true)
+    }
+
+    /**
+     * Whether the home screen asks for notifications, once, with the system dialog. It asks an app whose first
+     * run is over, on Android 13 and later, where the permission is not granted and was never answered: an app
+     * set up before the update (upstream's setup used to send it back to ask) and one whose user said
+     * "I have everything set up". It does not ask after the permissions step was skipped: the user saw the
+     * question there and left it; the app's system page still has the switch.
+     */
+    fun asksForNotifications(
+        progress: FirstRunProgress,
+        notificationsNeedPermission: Boolean,
+        granted: Boolean,
+        answered: Boolean,
+    ): Boolean = progress.finished && notificationsNeedPermission && !granted && !answered &&
+        FirstRunStep.PERMISSIONS !in progress.skipped
 
     private fun moveFrom(index: Int, progress: FirstRunProgress, facts: FirstRunFacts): FirstRunProgress {
         val target = STEPS.drop(index + 1).firstOrNull { !facts.isDone(it) && it !in progress.skipped }
@@ -237,4 +304,26 @@ object FirstRun {
  */
 data class LegacySetup(val imeSetUp: Boolean, val folderChosen: Boolean, val providerKeySaved: Boolean) {
     val alreadySetUp: Boolean get() = imeSetUp || folderChosen || providerKeySaved
+}
+
+/**
+ * A key check in flight on the provider step: the provider and the exact key it was started for. A check
+ * takes a network round trip; the user may type, paste or pick another provider meanwhile, and then its
+ * result answers a question nobody asks any more. [appliesTo] says whether it still answers what is on
+ * screen; only then is a key that passed saved, or a failure shown.
+ *
+ * Not a data class, and its [toString] leaves the key out, so a key never ends up in a log by accident.
+ */
+class KeyCheck private constructor(val providerId: String, val key: String) {
+
+    /** Whether the result is still wanted: the same provider is picked and the field holds exactly this key. */
+    fun appliesTo(providerId: String, field: String): Boolean = providerId == this.providerId && field.trim() == key
+
+    override fun toString(): String = "KeyCheck(providerId=$providerId)"
+
+    companion object {
+        /** A check of what the [field] holds for [providerId]; null when it holds no key. */
+        fun of(providerId: String, field: String): KeyCheck? =
+            field.trim().takeIf { it.isNotEmpty() }?.let { KeyCheck(providerId, it) }
+    }
 }

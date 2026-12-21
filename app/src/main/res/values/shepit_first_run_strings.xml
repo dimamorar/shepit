@@ -19,7 +19,6 @@
     <string name="shepit_first_run_item_done">Done</string>
     <string name="shepit_first_run_allowed">Allowed</string>
     <string name="shepit_first_run_allow">Allow</string>
-    <string name="shepit_first_run_back">Back</string>
 
     <!-- Keyboard (01 · 2) -->
     <string name="shepit_first_run_keyboard_title">Turn on the Shepit keyboard</string>
@@ -65,6 +64,7 @@
     <string name="shepit_first_run_folder_none_subtitle">Opens the system folder picker</string>
     <string name="shepit_first_run_folder_choose">Choose</string>
     <string name="shepit_first_run_folder_change">Change</string>
+    <string name="shepit_first_run_folder_choose_again">Choose again</string>
     <string name="shepit_first_run_folder_checking">Checking…</string>
     <string name="shepit_first_run_folder_sample_note">Call Oleg about the contract before Friday.</string>
 

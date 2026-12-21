@@ -49,6 +49,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -141,13 +144,15 @@ internal fun StepFooter(
             .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        // Minimum heights, not fixed ones: a large font scale grows the button instead of clipping its label.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(ShepitDimens.MainButtonHeight)
+                .heightIn(min = ShepitDimens.MainButtonHeight)
                 .clip(ShepitDimens.PillShape)
                 .background(colors.ink)
-                .clickable(role = Role.Button, onClick = onPrimary),
+                .clickable(role = Role.Button, onClick = onPrimary)
+                .padding(horizontal = 20.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -163,9 +168,10 @@ internal fun StepFooter(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(44.dp)
+                .heightIn(min = 44.dp)
                 .clip(ShepitDimens.PillShape)
-                .then(if (secondary != null) Modifier.clickable(role = Role.Button, onClick = onSecondary) else Modifier),
+                .then(if (secondary != null) Modifier.clickable(role = Role.Button, onClick = onSecondary) else Modifier)
+                .padding(horizontal = 16.dp, vertical = 6.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -182,7 +188,11 @@ private val OptShape = RoundedCornerShape(24.dp)
 
 /**
  * An option card (`.opt`): a leading mark, a title and a subtitle, and an optional [trailing] control.
- * [selected] draws the 2 dp ink outline of `.opt.sel`.
+ * [selected] draws the 2 dp ink outline of `.opt.sel` and is announced as selected.
+ *
+ * A card with [onClick] is one stop for TalkBack: it reads the title and the subtitle and offers
+ * [onClickLabel] as its action. Its trailing button does the same as the card, so it is left out of the
+ * accessibility tree rather than offered a second time; a tap on it still works.
  */
 @Composable
 internal fun OptCard(
@@ -190,6 +200,7 @@ internal fun OptCard(
     subtitle: String?,
     selected: Boolean = false,
     onClick: (() -> Unit)? = null,
+    onClickLabel: String? = null,
     leading: @Composable () -> Unit,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
@@ -200,7 +211,14 @@ internal fun OptCard(
             .clip(OptShape)
             .background(colors.card)
             .border(if (selected) 2.dp else 1.dp, if (selected) colors.ink else colors.line, OptShape)
-            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
+            .then(if (selected) Modifier.semantics { this.selected = true } else Modifier)
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(role = Role.Button, onClickLabel = onClickLabel, onClick = onClick)
+                } else {
+                    Modifier
+                },
+            )
             .heightIn(min = 72.dp)
             .padding(16.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -224,7 +242,17 @@ internal fun OptCard(
                 )
             }
         }
-        if (trailing != null) trailing()
+        if (trailing != null) {
+            if (onClick != null) {
+                Row(
+                    modifier = Modifier.clearAndSetSemantics { },
+                    verticalAlignment = Alignment.CenterVertically,
+                    content = trailing,
+                )
+            } else {
+                trailing()
+            }
+        }
     }
 }
 
@@ -354,7 +382,8 @@ internal fun FileSample(fileName: String, frontMatter: String, text: String) {
 @Composable
 internal fun WelcomeStack(meta: String, note: String) {
     val colors = ShepitTheme.colors
-    Box(modifier = Modifier.fillMaxWidth().height(244.dp)) {
+    // A minimum height: a large font makes the note card taller, and the stack grows with it.
+    Box(modifier = Modifier.fillMaxWidth().heightIn(min = 244.dp)) {
         Column(
             modifier = Modifier
                 .padding(end = 28.dp)
