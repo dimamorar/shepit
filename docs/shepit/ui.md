@@ -57,20 +57,20 @@ Built from the mockup's section 03 (Beads task `shepit-cf8.6`), in `dictate/capt
 - **Share.** One share for the whole queue: the transcripts that are in, oldest first and separated by a blank line, and the audio of the recordings that have no text yet. Recordings whose audio is gone are left out, and "Share" shows only while something is left to send. Text over 32 000 characters goes as a `.txt` file instead of inline, to stay well under the Binder limit; a share the system refuses shows a toast.
 - **Buttons.** The pill buttons keep the mockup's 36 and 44 dp; their tap area is 48 dp tall, reaching past the pill without moving the layout.
 
+The mockup's "Text processing" row (03 · 1) is not built. It appears together with its feature, like the launch rows of the other slices: what rewording applies to notes, and what the queue does when rewording fails, is the owner's decision (Beads `shepit-0z9`).
+
 ### Quick Settings tile
 
 Built from the mockup's section 06 (Beads task `shepit-cf8.3`), in `dictate/capture/tile/`. `CaptureTileModel.map` is the one mapping from the shared status to the tile. Choices the mockup does not settle, made by the agent:
 
-- **Label and icon.** The label is the app's name, one string with the launcher's. The icon is `shepit_mark_mono`, and `shepit_mark_recording_mono` (the uneven bars) while recording.
-- **Recording time.** "Recording" for the first minute, as in 07 · 3, then "Recording · 1 min", in whole minutes, counted down. The tile is redrawn once a minute while the shade is open, never per second.
+- **Label and icon.** The label is the app's name, one string with the launcher's (`floris_app_name`), so a debug or beta build's tile carries that build's name. The icon is `shepit_mark_mono`, and `shepit_mark_recording_mono` (the uneven bars) while recording.
+- **Recording time.** "Recording" for the first minute, as in 07 · 3, then "Recording · 1 min", in whole minutes, rounded down. The tile is redrawn once a minute while the shade is open, never per second.
 - **Paused.** A recording paused from the keyboard stays active and reads "Paused", then "Paused · 3 min".
 - **"Folder needed".** Shown when no folder is saved, and when transcripts wait for a saved folder that cannot be reached. Only the first sends a tap to setup. With a folder saved but unreachable a tap still records, and the note waits in the queue (spec, edge case 5); the mockup's caption has the tap go to the folder settings, but losing a thought to a folder problem that can be fixed later is worse.
 - **"Microphone needed".** A seventh subtitle, not in the mockup: no microphone permission. The tile stays tappable, and a tap goes to setup like a missing folder.
-- **Unavailable.** "Microphone busy" during a call (the audio mode is a call mode) or while another dictation records: the keyboard's own, or the floating button's. A tap could not record then.
+- **Unavailable.** "Microphone busy" during a call (the audio mode is a call mode) or while a dictation the capture service does not own is under way (the keyboard's own, or the floating button's): recording, or still being transcribed or reworded. A tap could not record then; the check is the one the trampoline makes.
 - **Setup from the tile.** A short toast names what is missing ("Choose a folder for voice notes", or the microphone), then the phone asks to unlock and the Voice notes section opens. Cancelling the unlock leaves nothing behind.
 - **The launch-card row.** "Tile in the shade" with the mockup's `panel-top` icon and "Start from the lock screen". "Add" opens the system dialog (Android 13 and later); "Added" is the green chip, shown once the system has reported the tile added or listening, because Android has no query for it. Before Android 13 the subtitle says how to add the tile by hand and there is no button. Without the microphone permission the row turns amber, says so, and its ink button "Allow" asks for it, as upstream's setup does.
-
-The mockup's "Text processing" row (03 · 1) is not built. It appears together with its feature, like the launch rows of the other slices: what rewording applies to notes, and what the queue does when rewording fails, is the owner's decision (Beads `shepit-0z9`).
 
 ## References
 

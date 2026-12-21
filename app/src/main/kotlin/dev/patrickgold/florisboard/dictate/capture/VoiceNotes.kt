@@ -34,7 +34,6 @@ import dev.patrickgold.florisboard.dictate.capture.notes.VoiceNoteItem
 import dev.patrickgold.florisboard.dictate.capture.notes.VoiceNoteProcessor
 import dev.patrickgold.florisboard.dictate.capture.notes.VoiceNoteState
 import dev.patrickgold.florisboard.dictate.capture.notes.VoiceNoteTransitions
-import dev.patrickgold.florisboard.dictate.capture.tile.CaptureTileUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -157,8 +156,6 @@ object VoiceNotes {
         // and starts the status notifications of the capture service (shepit-cf8.2).
         CaptureRecovery.onAppStart(appContext)
         CaptureStatusNotifier.start(appContext)
-        // The Quick Settings tile follows the same status while the shade is closed (shepit-cf8.3).
-        CaptureTileUpdater.start(appContext)
         appScope.launch {
             try {
                 reconcile(appContext)

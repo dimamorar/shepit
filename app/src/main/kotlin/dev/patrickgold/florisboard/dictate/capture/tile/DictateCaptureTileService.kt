@@ -43,7 +43,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * The Quick Settings tile (spec, Module B; mockup section 06). A tap opens [CaptureTrampolineActivity] in
@@ -56,8 +55,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * What the tile shows is [CaptureTileModel.map] of the shared status ([CaptureStatusNotifier.status]). While
  * the shade is open (between [onStartListening] and [onStopListening]) it follows the status, and redraws
- * once a minute while recording. While the shade is closed [CaptureTileUpdater] asks the system to refresh it
- * when the status changes.
+ * once a minute while recording. Nothing refreshes it while the shade is closed: the tile is not an active
+ * one, so the system binds it and calls [onStartListening] every time the shade opens, and the tile is
+ * drawn from the current status then.
  */
 class DictateCaptureTileService : TileService() {
 
@@ -159,10 +159,10 @@ class DictateCaptureTileService : TileService() {
                 TileIcon.MARK_RECORDING -> R.drawable.shepit_mark_recording_mono
             },
         )
-        tile.label = getString(R.string.app_name)
+        tile.label = getString(R.string.floris_app_name)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) tile.subtitle = subtitle
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) tile.stateDescription = subtitle
-        tile.contentDescription = "${getString(R.string.app_name)}, $subtitle"
+        tile.contentDescription = "${getString(R.string.floris_app_name)}, $subtitle"
         tile.updateTile()
     }
 
@@ -202,9 +202,13 @@ class DictateCaptureTileService : TileService() {
             (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && mode == AudioManager.MODE_CALL_SCREENING)
     }
 
-    /** Upstream records a dictation the capture service does not own: the keyboard's own, the floating button. */
+    /**
+     * Upstream is busy with a dictation the capture service does not own (the keyboard's own, the floating
+     * button's): recording, starting one, or still transcribing or rewording it. A tap could not record then,
+     * so the tile says so instead of offering a new note.
+     */
     private fun otherDictation(): Boolean =
-        !CaptureCoordinator.isActive() && DictateController.state.value is DictateController.UiState.Recording
+        !CaptureCoordinator.isActive() && !DictateController.canStartRecording()
 
     /** Redraws when a call starts or ends while the shade is open; the audio mode has a listener from API 31. */
     private fun watchAudioMode() {
@@ -227,36 +231,5 @@ class DictateCaptureTileService : TileService() {
         private const val TAG = "ShepitTile"
 
         fun component(context: Context): ComponentName = ComponentName(context, DictateCaptureTileService::class.java)
-    }
-}
-
-/**
- * Keeps the tile in step while the shade is closed: when the part of the shared status the tile shows
- * changes ([CaptureTileModel.refreshKey]), asks the system to bind the tile and redraw it
- * (`TileService.requestListeningState`). Started once per process with the status itself.
- */
-object CaptureTileUpdater {
-
-    private const val TAG = "ShepitTile"
-
-    private val started = AtomicBoolean(false)
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-
-    fun start(context: Context) {
-        if (!started.compareAndSet(false, true)) return
-        val appContext = context.applicationContext
-        val settings = VoiceNotes.settings(appContext)
-        scope.launch {
-            combine(
-                CaptureStatusNotifier.status,
-                settings.observeFolder().map { it != null },
-            ) { status, folderChosen -> CaptureTileModel.refreshKey(status, folderChosen) }
-                .distinctUntilChanged()
-                .collect {
-                    runCatching {
-                        TileService.requestListeningState(appContext, DictateCaptureTileService.component(appContext))
-                    }.onFailure { Log.w(TAG, "Cannot ask for a tile refresh", it) }
-                }
-        }
     }
 }

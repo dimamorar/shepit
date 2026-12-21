@@ -121,7 +121,7 @@ private fun requestAddTile(context: Context, settings: CaptureSettings, onError:
     runCatching {
         statusBar.requestAddTileService(
             DictateCaptureTileService.component(context),
-            context.getString(R.string.app_name),
+            context.getString(R.string.floris_app_name),
             Icon.createWithResource(context, R.drawable.shepit_mark_mono),
             ContextCompat.getMainExecutor(context),
         ) { result ->

@@ -65,7 +65,10 @@ data class TileInputs(
     val hasMicrophone: Boolean,
     /** The phone is in a call (the audio mode is a call mode). */
     val inCall: Boolean,
-    /** A dictation the capture service does not own records (the keyboard as upstream, the floating button). */
+    /**
+     * A dictation the capture service does not own is under way (the keyboard as upstream, the floating
+     * button): it records, or is still being transcribed or reworded, so upstream refuses a new start.
+     */
     val otherDictation: Boolean,
 )
 
@@ -130,18 +133,6 @@ object CaptureTileModel {
         val elapsed = elapsedMs(status, nowMs)
         return MINUTE_MS - elapsed % MINUTE_MS
     }
-
-    /**
-     * What, in the shared status, changes the tile while nobody looks at it. When it changes the tile service
-     * asks the system to refresh the tile (`TileService.requestListeningState`). The minute of a recording is
-     * left out: the tile is only listening while the shade is open, and then it counts the minutes itself.
-     */
-    fun refreshKey(status: ShepitStatus, folderChosen: Boolean): Any = listOf(
-        status.state,
-        status.paused,
-        status.queuedCount,
-        folderChosen,
-    )
 }
 
 /**

@@ -15,7 +15,6 @@ import dev.patrickgold.florisboard.dictate.capture.recording.ShepitStatus
 import dev.patrickgold.florisboard.dictate.capture.ui.theme.ShepitState
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 
 class CaptureTileModelTest {
@@ -140,20 +139,6 @@ class CaptureTileModelTest {
         assertNull(CaptureTileModel.nextRefreshMs(ShepitStatus(ShepitState.READY), now))
         assertNull(CaptureTileModel.nextRefreshMs(recording(elapsedMs = 30_000L, paused = true), now))
         assertNull(CaptureTileModel.nextRefreshMs(ShepitStatus(state = ShepitState.RECORDING, mode = CaptureMode.NOTE), now))
-    }
-
-    @Test
-    fun `the refresh key ignores the running minute but not the state, the queue or the folder`() {
-        val key = CaptureTileModel.refreshKey(recording(10_000L), folderChosen = true)
-        assertEquals(key, CaptureTileModel.refreshKey(recording(70_000L), folderChosen = true))
-        assertNotEquals(key, CaptureTileModel.refreshKey(recording(10_000L, paused = true), folderChosen = true))
-        assertNotEquals(key, CaptureTileModel.refreshKey(recording(10_000L), folderChosen = false))
-        val queued = ShepitStatus(ShepitState.WAITING_FOR_NETWORK, waitingForNetworkCount = 1)
-        assertNotEquals(
-            CaptureTileModel.refreshKey(queued, folderChosen = true),
-            CaptureTileModel.refreshKey(queued.copy(waitingForNetworkCount = 2), folderChosen = true),
-        )
-        assertNotEquals(key, CaptureTileModel.refreshKey(ShepitStatus(ShepitState.READY), folderChosen = true))
     }
 }
 

@@ -335,7 +335,7 @@
         <service
             android:name="dev.patrickgold.florisboard.dictate.capture.tile.DictateCaptureTileService"
             android:icon="@drawable/shepit_mark_mono"
-            android:label="@string/app_name"
+            android:label="@string/floris_app_name"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
             android:exported="true">
             <intent-filter>
