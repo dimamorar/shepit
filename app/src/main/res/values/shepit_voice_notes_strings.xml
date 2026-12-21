@@ -52,17 +52,21 @@
     <string name="shepit_notes_queue_needs_you">Needs your attention</string>
     <string name="shepit_notes_last_note_today">Last note today at {time}</string>
     <string name="shepit_notes_last_note_yesterday">Last note yesterday at {time}</string>
-    <string name="shepit_notes_last_note_on">Last note on {date}</string>
+    <string name="shepit_notes_last_note_on">Last note on {date} at {time}</string>
     <string name="shepit_notes_no_notes_yet">No notes yet</string>
     <string name="shepit_notes_queue_eyebrow">Queue</string>
     <string name="shepit_notes_queue_sub">Audio is deleted only after its note is written to a file.</string>
     <string name="shepit_notes_retry_now">Retry now</string>
     <string name="shepit_notes_share">Share</string>
+    <string name="shepit_notes_share_failed">The queue could not be shared</string>
 
     <!-- When a recording was made -->
     <string name="shepit_notes_today">Today, {time}</string>
     <string name="shepit_notes_yesterday">Yesterday, {time}</string>
     <string name="shepit_notes_on_date">{date}, {time}</string>
+    <!-- The error box on the queue screen says when in short: the time alone for today. -->
+    <string name="shepit_notes_compact_yesterday">yesterday {time}</string>
+    <string name="shepit_notes_compact_on_date">{date} {time}</string>
 
     <!-- The state of one queued recording -->
     <string name="shepit_notes_status_queued">In the queue</string>

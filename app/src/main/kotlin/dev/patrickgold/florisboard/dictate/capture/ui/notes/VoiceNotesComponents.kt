@@ -18,7 +18,10 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -42,21 +46,31 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import dev.patrickgold.florisboard.R
 import dev.patrickgold.florisboard.app.LocalNavController
 import dev.patrickgold.florisboard.dictate.capture.ui.theme.ShepitDimens
@@ -66,7 +80,10 @@ import dev.patrickgold.florisboard.dictate.capture.ui.theme.ShepitTheme
 import dev.patrickgold.florisboard.dictate.capture.ui.theme.ShepitTone
 import dev.patrickgold.florisboard.lib.compose.LocalPreviewFieldController
 import org.florisboard.lib.compose.autoMirrorForRtl
+import kotlinx.coroutines.delay
 import org.florisboard.lib.compose.stringRes
+import java.time.Duration
+import java.time.ZonedDateTime
 
 /*
  * The building blocks of the voice-notes screens, after the mockup's classes (mockups/ui/assets/ui.css):
@@ -135,6 +152,9 @@ internal fun NotesDockButton(text: String, icon: Int, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .background(Brush.verticalGradient(0f to Color.Transparent, 0.38f to colors.paper))
+            // Upstream's activity pads its content for the navigation bar today; this keeps the dock clear of
+            // the bar if that ever changes, and adds nothing while the inset is consumed above.
+            .navigationBarsPadding()
             .padding(start = BodyPadding, end = BodyPadding, top = 28.dp, bottom = 30.dp),
     ) {
         Row(
@@ -277,7 +297,14 @@ internal fun NotesChevron() {
     )
 }
 
-/** A pill button (`.btn`); [small] is `.btn.sm`, [ink] is `.btn.ink`. */
+/** The smallest touch target, as Android's accessibility guidelines set it. */
+private val MinTouchTarget = 48.dp
+
+/**
+ * A pill button (`.btn`); [small] is `.btn.sm`, [ink] is `.btn.ink`. The pill keeps the mockup's 36 or 44 dp,
+ * and the layout around it sees only that height; the tap area is 48 dp tall, centred on the pill and
+ * reaching past it above and below (see [visualHeight]).
+ */
 @Composable
 internal fun NotesButton(
     text: String,
@@ -290,24 +317,78 @@ internal fun NotesButton(
     val colors = ShepitTheme.colors
     val background = if (ink) colors.ink else colors.tone
     val content = if (ink) colors.onInk else colors.ink
-    Row(
+    val height = if (small) 36.dp else 44.dp
+    val interactions = remember { MutableInteractionSource() }
+    Box(
         modifier = Modifier
-            .height(if (small) 36.dp else 44.dp)
-            .clip(ShepitDimens.PillShape)
-            .background(if (enabled) background else background.copy(alpha = 0.5f))
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = if (small) 14.dp else 18.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .visualHeight(height)
+            .heightIn(min = MinTouchTarget)
+            .clickable(
+                interactionSource = interactions,
+                indication = null,
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
     ) {
-        if (icon != null) ShepitIcon(id = icon, contentDescription = null, modifier = Modifier.size(18.dp), tint = content)
-        Text(
-            text = text,
-            color = if (enabled) content else content.copy(alpha = 0.6f),
-            style = ShepitTheme.type.rowTitle.copy(fontSize = if (small) 14.sp else 15.sp, letterSpacing = (-0.005).em),
-            maxLines = 1,
-        )
+        Row(
+            modifier = Modifier
+                .height(height)
+                .clip(ShepitDimens.PillShape)
+                .background(if (enabled) background else background.copy(alpha = 0.5f))
+                .indication(interactions, LocalIndication.current)
+                .padding(horizontal = if (small) 14.dp else 18.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (icon != null) ShepitIcon(id = icon, contentDescription = null, modifier = Modifier.size(18.dp), tint = content)
+            Text(
+                text = text,
+                color = if (enabled) content else content.copy(alpha = 0.6f),
+                style = ShepitTheme.type.rowTitle.copy(fontSize = if (small) 14.sp else 15.sp, letterSpacing = (-0.005).em),
+                maxLines = 1,
+            )
+        }
     }
+}
+
+/**
+ * Reports [height] to the parent's layout while the content keeps its own, taller size, centred on that
+ * height. The content spills over above and below without moving its neighbours, and it still takes the
+ * taps that land there: Compose hit-tests a child outside its parent's bounds unless the parent clips.
+ */
+private fun Modifier.visualHeight(height: Dp): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+    val reported = height.roundToPx().coerceIn(constraints.minHeight, constraints.maxHeight)
+    layout(placeable.width, reported) {
+        placeable.place(0, (reported - placeable.height) / 2)
+    }
+}
+
+/**
+ * The current time for the "today" and "yesterday" of the screens: read again whenever the screen comes
+ * back, and just after midnight while it stays open.
+ */
+@Composable
+internal fun rememberNow(): ZonedDateTime {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val now = remember { mutableStateOf(ZonedDateTime.now()) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) now.value = ZonedDateTime.now()
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val today = now.value.toLocalDate()
+    LaunchedEffect(today) {
+        val current = now.value
+        val midnight = today.plusDays(1).atStartOfDay(current.zone)
+        delay(Duration.between(ZonedDateTime.now(), midnight).toMillis().coerceAtLeast(0L) + 1_000L)
+        now.value = ZonedDateTime.now()
+    }
+    return now.value
 }
 
 /** A state chip (`.chip`) with a check, in the "saved" green. */

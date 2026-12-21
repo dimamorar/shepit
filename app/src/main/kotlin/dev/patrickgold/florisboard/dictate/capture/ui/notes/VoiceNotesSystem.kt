@@ -124,37 +124,72 @@ internal object VoiceNotesSystem {
         awaitClose { if (registered) runCatching { connectivity.unregisterNetworkCallback(callback) } }
     }.distinctUntilChanged()
 
+    /** Of [paths], the audio files that are still there and not empty. */
+    suspend fun presentAudio(paths: List<String>): Set<String> = withContext(Dispatchers.IO) {
+        paths.filterTo(HashSet()) { path -> runCatching { File(path).let { it.isFile && it.length() > 0L } }.getOrDefault(false) }
+    }
+
     /**
-     * Shares [plan] with another app: the transcripts as text, the audio files through the app's file
-     * provider (`file_paths.xml` serves the queue folder). Files that are gone by now are left out.
+     * Shares [plan] with another app: the transcripts as text, or as a `.txt` file when [SharePlan.textAsFile];
+     * the audio files through the app's file provider (`file_paths.xml` serves the queue folder and the
+     * share folder in the cache). Files that are gone by now are left out. Returns false when nothing could
+     * be handed over: no app to take it, or the system refused the intent. It never throws.
      */
-    fun share(context: Context, plan: SharePlan) {
-        val authority = "${context.packageName}.provider.file"
-        val uris = plan.audioPaths
-            .map(::File)
-            .filter { it.isFile && it.length() > 0L }
-            .mapNotNull { file ->
-                runCatching { FileProvider.getUriForFile(context, authority, file) }
-                    .onFailure { Log.w(TAG, "Cannot share ${file.name}", it) }
-                    .getOrNull()
-            }
-        if (plan.text == null && uris.isEmpty()) return
-        val send = when {
-            uris.isEmpty() -> Intent(Intent.ACTION_SEND).setType("text/plain")
-            uris.size == 1 -> Intent(Intent.ACTION_SEND)
-                .setType(if (plan.text == null) "audio/*" else "*/*")
-                .putExtra(Intent.EXTRA_STREAM, uris.single())
-            else -> Intent(Intent.ACTION_SEND_MULTIPLE)
-                .setType(if (plan.text == null) "audio/*" else "*/*")
-                .putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
-        }
-        plan.text?.let { send.putExtra(Intent.EXTRA_TEXT, it) }
-        send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    suspend fun share(context: Context, plan: SharePlan): Boolean {
+        val send = withContext(Dispatchers.IO) { shareIntent(context, plan) } ?: return false
         val chooser = Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        try {
+        return try {
             context.startActivity(chooser)
+            true
         } catch (e: ActivityNotFoundException) {
             Log.w(TAG, "No app to share with", e)
+            false
+        } catch (e: RuntimeException) {
+            // A transaction that is still too large, or a provider that refuses: the share fails, the app stays.
+            Log.w(TAG, "The share was refused", e)
+            false
         }
     }
+
+    private fun shareIntent(context: Context, plan: SharePlan): Intent? {
+        val authority = "${context.packageName}.provider.file"
+        fun uriOf(file: File): Uri? = runCatching { FileProvider.getUriForFile(context, authority, file) }
+            .onFailure { Log.w(TAG, "Cannot share ${file.name}", it) }
+            .getOrNull()
+
+        val audio = plan.audioPaths
+            .map(::File)
+            .filter { it.isFile && it.length() > 0L }
+            .mapNotNull(::uriOf)
+        val textFile = plan.text?.takeIf { plan.textAsFile }?.let { text ->
+            runCatching {
+                val dir = File(context.cacheDir, SHARE_DIR).apply { mkdirs() }
+                dir.listFiles()?.forEach { it.delete() }
+                File(dir, SHARE_TEXT_FILE).apply { writeText(text) }
+            }.onFailure { Log.w(TAG, "Cannot write the transcripts to share", it) }.getOrNull()?.let(::uriOf)
+        }
+        val inlineText = plan.text?.takeIf { !plan.textAsFile }
+        // Long text that could not be written as a file is not sent inline either, which is what would crash,
+        // nor dropped: the share fails as a whole and the user can try again.
+        if (plan.textAsFile && textFile == null) return null
+        val streams = listOfNotNull(textFile) + audio
+        if (inlineText == null && streams.isEmpty()) return null
+        val type = when {
+            streams.isEmpty() -> "text/plain"
+            textFile == null && inlineText == null -> "audio/*"
+            audio.isEmpty() -> "text/plain"
+            else -> "*/*"
+        }
+        val send = when {
+            streams.isEmpty() -> Intent(Intent.ACTION_SEND)
+            streams.size == 1 -> Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, streams.single())
+            else -> Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(streams))
+        }.setType(type)
+        inlineText?.let { send.putExtra(Intent.EXTRA_TEXT, it) }
+        return send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+
+    /** The cache folder a long share's text is written to; `file_paths.xml` serves it as `shepit_voice_share`. */
+    private const val SHARE_DIR = "voice-notes-share"
+    private const val SHARE_TEXT_FILE = "voice-notes.txt"
 }

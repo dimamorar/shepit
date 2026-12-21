@@ -138,9 +138,23 @@ data class QueueRowModel(
 /** A line of the error box: when, and the error verbatim as the provider or the folder gave it. */
 data class ErrorLine(val moment: NotesMoment, val text: String)
 
-/** What a "Share" hands to another app: the transcripts that are in, and the audio of the rest. */
+/**
+ * What a "Share" hands to another app: the transcripts that are in, and the audio of the rest.
+ *
+ * Text up to [INLINE_TEXT_LIMIT] characters travels inline as the share's text; longer text goes as a
+ * `.txt` file ([textAsFile]), because an intent's extras pass through a Binder transaction whose buffer
+ * (1 MB, shared by the whole process) a long queue would overflow. The limit is 32 000 characters, about
+ * 64 KB in a Parcel (two bytes a character): a page of chat apps' own limits, and far under the buffer.
+ */
 data class SharePlan(val text: String?, val audioPaths: List<String>) {
     val isEmpty: Boolean get() = text == null && audioPaths.isEmpty()
+
+    /** Whether [text] goes as a `.txt` file rather than inline. */
+    val textAsFile: Boolean get() = text != null && text.length > INLINE_TEXT_LIMIT
+
+    companion object {
+        const val INLINE_TEXT_LIMIT = 32_000
+    }
 }
 
 /** The queue screen. */
@@ -155,7 +169,16 @@ data class QueueScreenModel(
     val canShare: Boolean get() = !share.isEmpty
 
     companion object {
-        fun of(items: List<VoiceNoteItem>, online: Boolean?, now: ZonedDateTime): QueueScreenModel {
+        /**
+         * [audioPresent] says whether a queued audio file is still there to share; items whose audio is
+         * gone are left out of "Share".
+         */
+        fun of(
+            items: List<VoiceNoteItem>,
+            online: Boolean?,
+            now: ZonedDateTime,
+            audioPresent: (String) -> Boolean = { true },
+        ): QueueScreenModel {
             val open = unfinished(items).sortedWith(compareByDescending<VoiceNoteItem> { it.capturedAtMillis }.thenByDescending { it.id })
             val rows = open.map {
                 QueueRowModel(it.id, NotesMoment.of(it.capturedAt, now), QueueItemStatus.of(it, online), it.transcriptionAttempts)
@@ -163,7 +186,7 @@ data class QueueScreenModel(
             val errors = open.mapNotNull { item ->
                 item.lastError?.takeIf { it.isNotBlank() }?.let { ErrorLine(NotesMoment.of(item.capturedAt, now), it) }
             }
-            return QueueScreenModel(rows, errors, sharePlan(items))
+            return QueueScreenModel(rows, errors, sharePlan(items, audioPresent))
         }
     }
 }
@@ -174,11 +197,12 @@ fun unfinished(items: List<VoiceNoteItem>): List<VoiceNoteItem> = items.filter {
 /**
  * What "Share" sends for a folder that cannot be reached: of the unfinished items, oldest first, the
  * transcript where there is one (separated by a blank line) and the audio file where there is none yet.
+ * Audio that [audioPresent] says is gone is skipped: there is nothing left of that recording to send.
  */
-fun sharePlan(items: List<VoiceNoteItem>): SharePlan {
+fun sharePlan(items: List<VoiceNoteItem>, audioPresent: (String) -> Boolean = { true }): SharePlan {
     val open = unfinished(items).sortedWith(compareBy<VoiceNoteItem> { it.capturedAtMillis }.thenBy { it.id })
     val texts = open.mapNotNull { it.transcript?.trim()?.takeIf(String::isNotEmpty) }
-    val audio = open.filter { it.transcript.isNullOrBlank() }.map { it.audioPath }
+    val audio = open.filter { it.transcript.isNullOrBlank() }.map { it.audioPath }.filter(audioPresent)
     return SharePlan(texts.takeIf { it.isNotEmpty() }?.joinToString("\n\n"), audio)
 }
 
@@ -245,6 +269,22 @@ sealed interface TestWrite {
     data class Failed(val error: String) : TestWrite
 }
 
+/**
+ * The last test write and the [access] the folder had when it started. The folder is looked at again
+ * whenever the screen comes back; a different answer than at the start of the test makes its result stale.
+ */
+data class FolderTest(val result: TestWrite = TestWrite.NotRun, val access: FolderAccess? = null) {
+    fun started(access: FolderAccess): FolderTest = FolderTest(TestWrite.Running, access)
+
+    fun finished(result: TestWrite): FolderTest = copy(result = result)
+
+    /** After the folder was looked at again and found [now]: the old result goes if the folder changed. */
+    fun recheck(now: FolderAccess): FolderTest = when {
+        result == TestWrite.Running || access == null || access == now -> this
+        else -> FolderTest()
+    }
+}
+
 /** The folder card: the readable path and one line of state. */
 data class FolderCardModel(val label: FolderLabel, val status: Status, val error: String? = null) {
     enum class Status(val icon: NotesIcon, val tone: ShepitTone) {
@@ -270,20 +310,23 @@ data class FolderCardModel(val label: FolderLabel, val status: Status, val error
     }
 
     companion object {
-        /** A test write, once run, says more than the check without writing, so it wins until the folder changes. */
-        fun of(label: FolderLabel, access: FolderAccess, test: TestWrite): FolderCardModel = when (test) {
-            TestWrite.Running -> FolderCardModel(label, Status.TESTING)
-            TestWrite.Passed -> FolderCardModel(label, Status.TEST_PASSED)
-            is TestWrite.Failed -> FolderCardModel(label, Status.TEST_FAILED, test.error)
-            TestWrite.NotRun -> FolderCardModel(
-                label,
-                when (access) {
-                    FolderAccess.WRITABLE -> Status.WRITABLE
-                    FolderAccess.NO_PERMISSION -> Status.NO_PERMISSION
-                    FolderAccess.UNREACHABLE -> Status.UNREACHABLE
-                    FolderAccess.READ_ONLY -> Status.READ_ONLY
-                },
-            )
+        /**
+         * The current [access] decides while the folder cannot take notes: a test that passed earlier says
+         * nothing about a folder deleted or a permission revoked since. While the folder is writable, a test
+         * write says more than the check without writing, so its result wins. A failed test keeps its error
+         * on the card either way.
+         */
+        fun of(label: FolderLabel, access: FolderAccess, test: TestWrite): FolderCardModel {
+            val error = (test as? TestWrite.Failed)?.error
+            return when {
+                test == TestWrite.Running -> FolderCardModel(label, Status.TESTING)
+                access == FolderAccess.NO_PERMISSION -> FolderCardModel(label, Status.NO_PERMISSION, error)
+                access == FolderAccess.UNREACHABLE -> FolderCardModel(label, Status.UNREACHABLE, error)
+                access == FolderAccess.READ_ONLY -> FolderCardModel(label, Status.READ_ONLY, error)
+                test == TestWrite.Passed -> FolderCardModel(label, Status.TEST_PASSED)
+                test is TestWrite.Failed -> FolderCardModel(label, Status.TEST_FAILED, error)
+                else -> FolderCardModel(label, Status.WRITABLE)
+            }
         }
     }
 }

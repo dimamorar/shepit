@@ -65,7 +65,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
-import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -152,10 +151,14 @@ private fun FolderScreen(folder: Uri, onChange: () -> Unit) {
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    val info by produceState<VoiceNotesSystem.FolderInfo?>(null, folder, checks) {
-        value = VoiceNotesSystem.inspectFolder(context, folder)
+    // A changed folder starts over: no test result, and no state until the new folder has been looked at.
+    var test by remember(folder) { mutableStateOf(FolderTest()) }
+    val inspected by produceState<Pair<Uri, VoiceNotesSystem.FolderInfo>?>(null, folder, checks) {
+        val info = VoiceNotesSystem.inspectFolder(context, folder)
+        test = test.recheck(info.access)
+        value = folder to info
     }
-    var test by remember(folder) { mutableStateOf<TestWrite>(TestWrite.NotRun) }
+    val info = inspected?.takeIf { it.first == folder }?.second
 
     val items by remember { VoiceNotes.observeQueue(context) }.collectAsState(initial = emptyList())
     val recent by remember { VoiceNotes.observeRecentNotes(context) }.collectAsState(initial = emptyList())
@@ -169,15 +172,17 @@ private fun FolderScreen(folder: Uri, onChange: () -> Unit) {
             modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 6.dp, bottom = 10.dp),
         )
 
-        val folderInfo = info
         FolderCard(
-            model = folderInfo?.let { FolderCardModel.of(it.label, it.access, test) },
+            model = info?.let { FolderCardModel.of(it.label, it.access, test.result) },
             onTestWrite = {
+                val access = info?.access ?: return@FolderCard
                 scope.launch {
-                    test = TestWrite.Running
-                    test = VoiceNotes.testWrite(context).fold(
-                        onSuccess = { TestWrite.Passed },
-                        onFailure = { TestWrite.Failed(NoteWriter.errorText(it)) },
+                    test = test.started(access)
+                    test = test.finished(
+                        VoiceNotes.testWrite(context).fold(
+                            onSuccess = { TestWrite.Passed },
+                            onFailure = { TestWrite.Failed(NoteWriter.errorText(it)) },
+                        ),
                     )
                     checks++
                 }
@@ -193,7 +198,7 @@ private fun FolderScreen(folder: Uri, onChange: () -> Unit) {
             }
         }
 
-        val now = ZonedDateTime.now()
+        val now = rememberNow()
         val lastNoteAt = recent.firstOrNull()?.let { note ->
             val zone = runCatching { ZoneId.of(note.zoneId) }.getOrDefault(ZoneId.systemDefault())
             Instant.ofEpochMilli(note.capturedAtMillis).atZone(zone)
@@ -217,7 +222,10 @@ private fun FolderScreen(folder: Uri, onChange: () -> Unit) {
     }
 }
 
-/** The folder card: path and state, "Test write", and "Change" with "Reset folder" behind it. */
+/**
+ * The folder card: path and state, "Test write", and "Change" with "Reset folder" behind it. [model] is null
+ * while the folder is still being looked at: the card says so and its buttons wait.
+ */
 @Composable
 private fun FolderCard(
     model: FolderCardModel?,
@@ -229,8 +237,8 @@ private fun FolderCard(
         NotesRow(
             icon = model?.status?.icon ?: NotesIcon.LOADER,
             tone = model?.status?.tone ?: ShepitTone.NEUTRAL,
-            title = model?.label?.let { folderLabelText(it) } ?: "",
-            subtitle = stringRes(model?.status?.textRes ?: R.string.shepit_notes_folder_testing),
+            title = model?.label?.let { folderLabelText(it) } ?: stringRes(R.string.shepit_notes_folder_testing),
+            subtitle = model?.status?.textRes?.let { stringRes(it) },
         )
         model?.error?.let { error ->
             NotesErrorBox(listOf(error), PaddingValues(start = 70.dp, end = 16.dp, bottom = 12.dp))
@@ -244,10 +252,15 @@ private fun FolderCard(
                 text = stringRes(R.string.shepit_notes_test_write),
                 onClick = onTestWrite,
                 small = true,
-                enabled = model?.status != FolderCardModel.Status.TESTING,
+                enabled = model != null && model.status != FolderCardModel.Status.TESTING,
             )
             Box {
-                NotesButton(text = stringRes(R.string.shepit_notes_change), onClick = { menu = true }, small = true)
+                NotesButton(
+                    text = stringRes(R.string.shepit_notes_change),
+                    onClick = { menu = true },
+                    small = true,
+                    enabled = model != null,
+                )
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(
                         text = { Text(stringRes(R.string.shepit_notes_change_pick)) },
@@ -293,7 +306,7 @@ private fun lastNoteText(moment: NotesMoment): String {
     return when (moment.day) {
         NotesMoment.Day.TODAY -> stringRes(R.string.shepit_notes_last_note_today, "time" to time)
         NotesMoment.Day.YESTERDAY -> stringRes(R.string.shepit_notes_last_note_yesterday, "time" to time)
-        NotesMoment.Day.EARLIER -> stringRes(R.string.shepit_notes_last_note_on, "date" to formatDate(moment.date))
+        NotesMoment.Day.EARLIER -> stringRes(R.string.shepit_notes_last_note_on, "date" to formatDate(moment.date), "time" to time)
     }
 }
 
@@ -305,6 +318,17 @@ internal fun momentText(moment: NotesMoment): String {
         NotesMoment.Day.TODAY -> stringRes(R.string.shepit_notes_today, "time" to time)
         NotesMoment.Day.YESTERDAY -> stringRes(R.string.shepit_notes_yesterday, "time" to time)
         NotesMoment.Day.EARLIER -> stringRes(R.string.shepit_notes_on_date, "date" to formatDate(moment.date), "time" to time)
+    }
+}
+
+/** The short form of the error box (mockup 03 · 2): "14:51", "yesterday 22:10" or "20 Dec 9:15". */
+@Composable
+internal fun compactMomentText(moment: NotesMoment): String {
+    val time = formatTime(moment.time)
+    return when (moment.day) {
+        NotesMoment.Day.TODAY -> time
+        NotesMoment.Day.YESTERDAY -> stringRes(R.string.shepit_notes_compact_yesterday, "time" to time)
+        NotesMoment.Day.EARLIER -> stringRes(R.string.shepit_notes_compact_on_date, "date" to formatDate(moment.date), "time" to time)
     }
 }
 

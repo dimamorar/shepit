@@ -49,16 +49,19 @@
     <string name="shepit_notes_queue_needs_you">Нужно твоё внимание</string>
     <string name="shepit_notes_last_note_today">Последняя заметка сегодня в {time}</string>
     <string name="shepit_notes_last_note_yesterday">Последняя заметка вчера в {time}</string>
-    <string name="shepit_notes_last_note_on">Последняя заметка {date}</string>
+    <string name="shepit_notes_last_note_on">Последняя заметка {date} в {time}</string>
     <string name="shepit_notes_no_notes_yet">Заметок пока нет</string>
     <string name="shepit_notes_queue_eyebrow">Очередь</string>
     <string name="shepit_notes_queue_sub">Аудио удаляется только после того, как заметка записана в файл.</string>
     <string name="shepit_notes_retry_now">Повторить сейчас</string>
     <string name="shepit_notes_share">Поделиться</string>
+    <string name="shepit_notes_share_failed">Не удалось поделиться очередью</string>
 
     <string name="shepit_notes_today">Сегодня, {time}</string>
     <string name="shepit_notes_yesterday">Вчера, {time}</string>
     <string name="shepit_notes_on_date">{date}, {time}</string>
+    <string name="shepit_notes_compact_yesterday">вчера {time}</string>
+    <string name="shepit_notes_compact_on_date">{date} {time}</string>
 
     <string name="shepit_notes_status_queued">В очереди</string>
     <string name="shepit_notes_status_waiting_network">Ждёт сети</string>

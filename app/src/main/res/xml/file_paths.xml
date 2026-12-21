@@ -24,4 +24,8 @@
     <files-path
         name="shepit_voice_queue"
         path="voice_queue/"/>
+    <!-- Shepit: the transcripts of a long queue, shared as a .txt file instead of an oversized intent. -->
+    <cache-path
+        name="shepit_voice_share"
+        path="voice-notes-share/"/>
 </paths>

@@ -124,9 +124,59 @@ class VoiceNotesModelTest {
 
     @Test
     fun `each folder state has its own text`() {
+        val expected = mapOf(
+            FolderCardModel.Status.WRITABLE to ("Writable" to "Доступна для записи"),
+            FolderCardModel.Status.TESTING to ("Checking…" to "Проверяю…"),
+            FolderCardModel.Status.TEST_PASSED to ("Test write succeeded" to "Проверка прошла, запись работает"),
+            FolderCardModel.Status.TEST_FAILED to ("Test write failed" to "Проверка записи не прошла"),
+            FolderCardModel.Status.NO_PERMISSION to ("No access. Choose the folder again" to "Нет доступа. Выбери папку заново"),
+            FolderCardModel.Status.UNREACHABLE to ("Cannot be reached. Moved or deleted?" to "Недоступна. Перемещена или удалена?"),
+            FolderCardModel.Status.READ_ONLY to ("Read-only: notes cannot be added" to "Только для чтения: заметки не добавить"),
+        )
+        assertEquals(FolderCardModel.Status.entries.toSet(), expected.keys)
         val names = FolderCardModel.Status.entries.map { stringName(it.textRes) }
         assertEquals(names.size, names.toSet().size, "two folder states share a text: $names")
-        names.forEach { assertTrue(english.strings[it].orEmpty().isNotBlank(), "$it has no English text") }
+        for ((status, texts) in expected) {
+            val name = stringName(status.textRes)
+            assertEquals(texts.first, english.strings[name], "$status ($name)")
+            assertEquals(texts.second, russian.strings[name], "$status ($name)")
+        }
+    }
+
+    @Test
+    fun `when a note was made reads with its date and time, and in short in the error box`() {
+        val expected = mapOf(
+            "shepit_notes_last_note_today" to ("Last note today at {time}" to "Последняя заметка сегодня в {time}"),
+            "shepit_notes_last_note_yesterday" to ("Last note yesterday at {time}" to "Последняя заметка вчера в {time}"),
+            "shepit_notes_last_note_on" to ("Last note on {date} at {time}" to "Последняя заметка {date} в {time}"),
+            "shepit_notes_compact_yesterday" to ("yesterday {time}" to "вчера {time}"),
+            "shepit_notes_compact_on_date" to ("{date} {time}" to "{date} {time}"),
+        )
+        for ((name, texts) in expected) {
+            assertEquals(texts.first, english.strings[name], name)
+            assertEquals(texts.second, russian.strings[name], name)
+        }
+    }
+
+    @Test
+    fun `the queue counts read right in Russian for every quantity`() {
+        assertEquals(
+            mapOf(
+                "one" to "{count} запись ждёт",
+                "few" to "{count} записи ждут",
+                "many" to "{count} записей ждут",
+                "other" to "{count} записи ждут",
+            ),
+            russian.plurals["shepit_notes_queue_waiting"],
+        )
+        assertEquals(
+            mapOf("one" to "ждёт", "few" to "ждут", "many" to "ждут", "other" to "ждут"),
+            russian.plurals["shepit_notes_queue_waiting_italic"],
+        )
+        // Each italic word is in the count's text of the same quantity, so the headline can set it in italics.
+        for ((quantity, word) in russian.plurals.getValue("shepit_notes_queue_waiting_italic")) {
+            assertTrue(word in russian.plurals.getValue("shepit_notes_queue_waiting").getValue(quantity), quantity)
+        }
     }
 
     @Test
@@ -142,7 +192,9 @@ class VoiceNotesModelTest {
             assertEquals(inEnglish, inRussian, name)
             assertEquals(1, inRussian.size, "$name: Russian quantities differ in placeholders")
         }
-        assertEquals(setOf("one", "few", "many", "other"), russian.plurals.getValue("shepit_notes_queue_waiting").keys)
+        for (name in english.plurals.keys) {
+            assertEquals(setOf("one", "few", "many", "other"), russian.plurals.getValue(name).keys, name)
+        }
     }
 
     // --- The queue screen ---------------------------------------------------------------------------------
@@ -195,6 +247,44 @@ class VoiceNotesModelTest {
     }
 
     @Test
+    fun `share skips audio that is gone, and offers nothing when nothing is left`() {
+        val items = listOf(
+            item(1, VoiceNoteState.PENDING_TRANSCRIPTION),
+            item(2, VoiceNoteState.FAILED, lastError = VoiceNoteProcessor.AUDIO_MISSING),
+        )
+        val present = setOf("/queue/1.wav")
+        assertEquals(listOf("/queue/1.wav"), sharePlan(items, present::contains).audioPaths)
+
+        val gone = QueueScreenModel.of(listOf(items[1]), online = true, now = now, audioPresent = { false })
+        assertTrue(gone.share.isEmpty)
+        assertFalse(gone.canShare)
+        assertTrue(gone.canRetry)
+        // A transcript is still worth sharing when the audio is gone.
+        val withText = QueueScreenModel.of(
+            listOf(item(3, VoiceNoteState.PENDING_WRITE, transcript = "kept", lastError = "gone")),
+            online = true,
+            now = now,
+            audioPresent = { false },
+        )
+        assertTrue(withText.canShare)
+        assertEquals("kept", withText.share.text)
+    }
+
+    @Test
+    fun `long text goes as a file, short text inline`() {
+        val limit = SharePlan.INLINE_TEXT_LIMIT
+        assertFalse(SharePlan("x".repeat(limit), emptyList()).textAsFile)
+        assertTrue(SharePlan("x".repeat(limit + 1), emptyList()).textAsFile)
+        assertFalse(SharePlan(null, listOf("/queue/1.wav")).textAsFile)
+        val long = sharePlan(
+            (1L..40L).map { item(it, VoiceNoteState.PENDING_WRITE, transcript = "y".repeat(1_000), lastError = "gone") },
+        )
+        assertTrue(long.textAsFile)
+        // Nothing is cut: the file carries every transcript.
+        assertEquals(40 * 1_000 + 39 * 2, long.text?.length)
+    }
+
+    @Test
     fun `share without transcripts has no text`() {
         val plan = sharePlan(listOf(item(1, VoiceNoteState.PENDING_TRANSCRIPTION)))
         assertNull(plan.text)
@@ -234,7 +324,41 @@ class VoiceNotesModelTest {
     }
 
     @Test
-    fun `a test write, once run, decides the folder card until the folder changes`() {
+    fun `a passed test never hides a folder that cannot take notes`() {
+        val label = FolderLabel.Path(listOf("Obsidian", "Inbox"))
+        val expected = mapOf(
+            FolderAccess.NO_PERMISSION to FolderCardModel.Status.NO_PERMISSION,
+            FolderAccess.UNREACHABLE to FolderCardModel.Status.UNREACHABLE,
+            FolderAccess.READ_ONLY to FolderCardModel.Status.READ_ONLY,
+        )
+        for ((access, status) in expected) {
+            assertEquals(status, FolderCardModel.of(label, access, TestWrite.Passed).status, "$access")
+            val failed = FolderCardModel.of(label, access, TestWrite.Failed("EACCES"))
+            assertEquals(status, failed.status, "$access, test failed")
+            assertEquals("EACCES", failed.error)
+        }
+    }
+
+    @Test
+    fun `a re-check that finds the folder changed clears the old test`() {
+        val passed = FolderTest().started(FolderAccess.WRITABLE).finished(TestWrite.Passed)
+        assertEquals(passed, passed.recheck(FolderAccess.WRITABLE))
+        for (access in listOf(FolderAccess.NO_PERMISSION, FolderAccess.UNREACHABLE, FolderAccess.READ_ONLY)) {
+            assertEquals(TestWrite.NotRun, passed.recheck(access).result, "$access")
+            // Once cleared, the folder coming back is not taken as tested.
+            assertEquals(TestWrite.NotRun, passed.recheck(access).recheck(FolderAccess.WRITABLE).result, "$access, back")
+        }
+        val failedWhileGone = FolderTest().started(FolderAccess.UNREACHABLE).finished(TestWrite.Failed("ENOENT"))
+        assertEquals(failedWhileGone, failedWhileGone.recheck(FolderAccess.UNREACHABLE))
+        assertEquals(TestWrite.NotRun, failedWhileGone.recheck(FolderAccess.WRITABLE).result)
+        // A test still running is never cleared; its result is judged by the check that follows it.
+        val running = FolderTest().started(FolderAccess.WRITABLE)
+        assertEquals(running, running.recheck(FolderAccess.UNREACHABLE))
+        assertEquals(FolderTest(), FolderTest().recheck(FolderAccess.WRITABLE))
+    }
+
+    @Test
+    fun `a test write, once run, decides the folder card while the folder is writable`() {
         val label = FolderLabel.Path(listOf("Obsidian", "Inbox"))
         assertEquals(FolderCardModel.Status.WRITABLE, FolderCardModel.of(label, FolderAccess.WRITABLE, TestWrite.NotRun).status)
         assertEquals(FolderCardModel.Status.NO_PERMISSION, FolderCardModel.of(label, FolderAccess.NO_PERMISSION, TestWrite.NotRun).status)

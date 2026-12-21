@@ -10,6 +10,7 @@
 
 package dev.patrickgold.florisboard.dictate.capture.ui.notes
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -35,7 +37,6 @@ import dev.patrickgold.florisboard.dictate.capture.ui.theme.headlineWithItalic
 import kotlinx.coroutines.launch
 import org.florisboard.lib.compose.pluralsRes
 import org.florisboard.lib.compose.stringRes
-import java.time.ZonedDateTime
 
 /**
  * The queue screen (mockup 03 · 2): every recording that is not a note yet, its state, the errors as they
@@ -48,7 +49,11 @@ fun VoiceNotesQueueScreen() {
     val colors = ShepitTheme.colors
     val items by remember { VoiceNotes.observeQueue(context) }.collectAsState(initial = emptyList())
     val online by remember { VoiceNotesSystem.observeOnline(context) }.collectAsState(initial = null)
-    val model = QueueScreenModel.of(items, online, ZonedDateTime.now())
+    val presentAudio by produceState(emptySet<String>(), items) {
+        value = VoiceNotesSystem.presentAudio(items.map { it.audioPath })
+    }
+    val model = QueueScreenModel.of(items, online, rememberNow(), audioPresent = presentAudio::contains)
+    val shareFailed = stringRes(R.string.shepit_notes_share_failed)
 
     NotesScaffold {
         Column(modifier = Modifier.padding(horizontal = 6.dp)) {
@@ -90,7 +95,14 @@ fun VoiceNotesQueueScreen() {
                 if (model.canShare) {
                     NotesButton(
                         text = stringRes(R.string.shepit_notes_share),
-                        onClick = { VoiceNotesSystem.share(context, model.share) },
+                        onClick = {
+                            val plan = model.share
+                            scope.launch {
+                                if (!VoiceNotesSystem.share(context, plan)) {
+                                    Toast.makeText(context, shareFailed, Toast.LENGTH_LONG).show()
+                                }
+                            }
+                        },
                         icon = ShepitIcons.Share2,
                     )
                 }
@@ -104,7 +116,7 @@ fun VoiceNotesQueueScreen() {
                     QueueRow(row)
                 }
                 if (model.errors.isNotEmpty()) {
-                    val lines = model.errors.map { "${momentText(it.moment)} · ${it.text}" }
+                    val lines = model.errors.map { "${compactMomentText(it.moment)} · ${it.text}" }
                     NotesErrorBox(lines)
                 }
             }

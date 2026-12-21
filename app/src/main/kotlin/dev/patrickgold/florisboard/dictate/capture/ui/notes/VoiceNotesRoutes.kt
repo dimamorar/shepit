@@ -33,7 +33,13 @@ object VoiceNotesRoutes {
     @Deeplink("settings/voice-notes/queue")
     object Queue
 
+    /**
+     * The section as a deep link, for code outside the settings app: the capture service's "folder
+     * unavailable" notification (`shepit-cf8.2`) and the tile's trampoline (`shepit-cf8.3`) open it.
+     */
     const val SECTION_DEEP_LINK = "ui://florisboard/settings/voice-notes"
+
+    /** The queue screen as a deep link, for the same two slices (`shepit-cf8.2`, `shepit-cf8.3`). */
     const val QUEUE_DEEP_LINK = "ui://florisboard/settings/voice-notes/queue"
 }
 
