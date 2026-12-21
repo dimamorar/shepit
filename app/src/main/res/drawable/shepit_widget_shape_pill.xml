@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shepit widget: the card's wide button (`.w22 .go`) and its placeholder lines (`.sk i`). The renderer tints it. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/shepit_widget_preview_ink" />
+    <corners android:radius="999dp" />
+</shape>

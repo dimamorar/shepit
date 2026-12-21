@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shepit: the 2×2 widget (shepit-cf8.4). No periodic update: the app redraws it when the shared status,
+     the last note, the queue or the folder changes, and the system chronometer counts a recording by itself.
+     The editor opens when the widget is added and from the launcher's long-press menu. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:configure="dev.patrickgold.florisboard.dictate.capture.widget.CaptureWidgetEditorActivity"
+    android:description="@string/shepit_widget_card_description"
+    android:initialLayout="@layout/shepit_widget_card"
+    android:minWidth="110dp"
+    android:minHeight="110dp"
+    android:previewLayout="@layout/shepit_widget_card"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="2"
+    android:targetCellHeight="2"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen"
+    android:widgetFeatures="reconfigurable" />

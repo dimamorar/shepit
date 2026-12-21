@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shepit widget: the 2×1 capsule's background. The renderer tints it with the state's colour; the fill is the light paper for the picker's preview. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/shepit_widget_preview_paper" />
+    <corners android:radius="999dp" />
+</shape>

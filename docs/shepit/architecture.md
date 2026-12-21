@@ -148,4 +148,21 @@ Built in `dictate/capture/tile/` (Beads `shepit-cf8.3`). It reads the shared sta
 
 `CaptureCoordinator.onTrampoline` now takes whether a folder is saved and returns `TrampolineOutcome` (`Wait`, `Done`, `Setup`) instead of a boolean. The trampoline's public `intent` and `pendingIntent` are unchanged.
 
+### The widget
+
+Built in `dictate/capture/widget/` (Beads `shepit-cf8.4`). Like the tile, it reads the shared status and opens the trampoline; nothing else.
+
+| Symbol | What it is |
+|---|---|
+| `CaptureWidgetCapsuleProvider`, `CaptureWidgetCardProvider` | The 2×1 and 2×2 `AppWidgetProvider`s, one per size so the picker offers both (`xml/shepit_widget_capsule_info`, `shepit_widget_card_info`). No `updatePeriodMillis`. `onUpdate` (a reboot, an app update, a new widget) draws every widget at once inside `goAsync`; `onDeleted` drops the widget's settings; `onRestored` moves them to the new ids. |
+| `CaptureWidgets` | The process-wide observer, started from `VoiceNotes.onAppStart`. While at least one widget is placed (`placed`, from `AppWidgetManager.getAppWidgetIds`) it combines `CaptureStatusNotifier.status`, the folder, the newest of `VoiceNotes.observeRecentNotes` and the widgets' settings, and redraws every widget with `updateAppWidget` when any of them changes; with none placed it watches nothing. `requestUpdate` rechecks what is placed and redraws, for what has no flow: the microphone permission (the Voice notes section calls it when it comes back) and a closed editor. Unlike the tile's, this works at any time, so no per-tile listening is needed. Nothing redraws per second. |
+| `CaptureWidgetModel.capsule`, `.card`, `WidgetInputs` | Plain Kotlin: the shared status, plus whether a folder is saved, the microphone permission, the folder's name and the newest note, to what each size shows, its tone and where a tap goes (`WidgetTap`). The card also takes the editor's `WidgetContent`. |
+| `WidgetScheme`, `WidgetPalette` | Plain Kotlin: which colour token paints which part for each tone, and the tokens' values for each look, from `ShepitPalette`. |
+| `CaptureWidgetRenderer` | Builds the `RemoteViews` from a model on `layout/shepit_widget_capsule` and `shepit_widget_card`: tints through `setColorFilter` and `setTextColor`, the recording time through `setChronometer` on the status' `chronometerBaseMs` (an `elapsedRealtime` base), a paused time as text. For "as wallpaper" on Android 12 and later it passes colour resources (`RemoteViews.setColor`) that alias the system's dynamic colours, so the launcher resolves them. A tap is `CaptureTrampolineActivity.pendingIntent(context, CaptureMode.NOTE)`, or the Voice notes section (`CaptureLinks.folderSettings`) while a saved folder cannot be reached. |
+| `WidgetSettings` | The editor's look and content per widget id, in Shepit's own preferences file `shepit_widget`. |
+| `CaptureWidgetEditorActivity` | The configuration activity (`android:configure`, `widgetFeatures="reconfigurable"`): Compose and `ShepitTheme`, a sample drawn from the same `RemoteViews`, not interactive. Its result is OK from the start, so a new widget stays when the editor is closed. |
+| `ui/notes/WidgetRow`, `WidgetRowModel` | The "Widget" row of the launch card: `requestPinAppWidget` with the capsule where `isRequestPinAppWidgetSupported`, "Added" while `CaptureWidgets.placed`. |
+
+A tap that needs setup (no folder saved, no microphone permission) goes through the trampoline like the tile's (`CaptureRules.setupNeeds`). Where the widget and the tile differ, a saved folder that cannot be reached: the tile still records into the queue, the widget opens the Voice notes section; the reason is in [ui.md](ui.md).
+
 Requirements, edge cases and acceptance scenarios: [spec.md](spec.md).

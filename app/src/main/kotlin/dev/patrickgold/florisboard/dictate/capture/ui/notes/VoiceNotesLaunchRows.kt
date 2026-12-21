@@ -32,7 +32,7 @@ import org.florisboard.lib.compose.stringRes
 internal val launchRows: List<@Composable () -> Unit> = listOf<@Composable () -> Unit>(
     { BackgroundRecordingRow() },
     { TileRow() },
-    // cf8.4 "Widget" goes here.
+    { WidgetRow() },
     { BatteryRow() },
 )
 

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shepit widget: the stop square while recording (`.wg .sq`: 16 of 22 dp in the round button, radius 4.5).
+     Drawn inside a 22 dp box like the Lucide icons beside it, so it takes the icons' slots unchanged and comes
+     out at about 12 dp in the card's 17 dp button, as in the mockup. Single colour; tint it where it is used. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="22dp"
+    android:height="22dp"
+    android:viewportWidth="22"
+    android:viewportHeight="22">
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M7.5,3h7a4.5,4.5 0,0 1,4.5,4.5v7a4.5,4.5 0,0 1,-4.5,4.5h-7a4.5,4.5 0,0 1,-4.5,-4.5v-7a4.5,4.5 0,0 1,4.5,-4.5z" />
+</vector>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shepit widget: the still waveform under the timer (`.wave.still`, 22 bars). Widgets cannot animate per frame,
+     so it never moves. Single colour; tint it where it is used. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="129dp"
+    android:height="26dp"
+    android:viewportWidth="129"
+    android:viewportHeight="26">
+    <path
+        android:pathData="M1.5,10.60V15.40M7.5,7.35V18.65M13.5,4.10V21.90M19.5,8.65V17.35M25.5,2.15V23.85M31.5,6.70V19.30M37.5,9.95V16.05M43.5,5.40V20.60M49.5,1.50V24.50M55.5,8.00V18.00M61.5,9.30V16.70M67.5,3.45V22.55M73.5,6.05V19.95M79.5,10.60V15.40M85.5,4.75V21.25M91.5,2.80V23.20M97.5,8.65V17.35M103.5,6.70V19.30M109.5,9.95V16.05M115.5,5.40V20.60M121.5,8.00V18.00M127.5,11.25V14.75"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="3"
+        android:strokeLineCap="round" />
+</vector>

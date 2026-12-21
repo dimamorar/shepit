@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shepit widget: the card's corner radius, the mockup's 28 dp until Android 12 gives the launcher's own. -->
+<resources>
+    <dimen name="shepit_widget_card_radius">28dp</dimen>
+</resources>

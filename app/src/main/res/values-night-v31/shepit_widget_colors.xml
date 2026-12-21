@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shepit widget, "as wallpaper" in the system's dark theme: the same accent, inverted. -->
+<resources>
+    <color name="shepit_widget_wallpaper_paper">@android:color/system_accent1_800</color>
+    <color name="shepit_widget_wallpaper_tone">@android:color/system_accent1_700</color>
+    <color name="shepit_widget_wallpaper_ink">@android:color/system_accent1_50</color>
+    <color name="shepit_widget_wallpaper_ink2">@android:color/system_accent1_200</color>
+    <color name="shepit_widget_wallpaper_ink3">@android:color/system_accent1_300</color>
+    <color name="shepit_widget_wallpaper_on_ink">@android:color/system_accent1_800</color>
+</resources>
