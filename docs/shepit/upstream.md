@@ -43,9 +43,17 @@ Every two to four weeks, or when an upstream fix is wanted.
 
 `AGENTS.md`, `CLAUDE.md`, `docs/shepit/`, `mockups/`, `.beads/`, `.github/workflows/ci.yml`.
 
+In the app: code under `app/src/main/kotlin/dev/patrickgold/florisboard/dictate/capture/` and its tests, resources named `shepit_*` (drawables, fonts, colours), and the licence entries `app/src/main/config/libraries/shepit-*.json` and `app/src/main/config/licenses/shepit-*.json`.
+
 ### Modified upstream source files
 
-None yet. Add a row for each upstream file a PR edits: the file, the hook, and how to re-apply it after a conflict.
+Add a row for each upstream file a PR edits: the file, the hook, and how to re-apply it after a conflict.
+
+| File | Hook | After a conflict |
+|---|---|---|
+| `app/src/main/kotlin/dev/patrickgold/florisboard/app/apptheme/Theme.kt` | `FlorisAppTheme` ends in `ShepitSettingsTheme(theme = theme, upstreamColorScheme = colors, content = content)` instead of `MaterialTheme(...)`, plus its import. The settings app takes Shepit's palette and type. | Take upstream's file, then replace its closing `MaterialTheme(...)` call with the Shepit call again. |
+| `app/src/main/res/mipmap-anydpi-v26/app_icon.xml`, `app_icon_round.xml` | The three layers point at `@color/shepit_launcher_background`, `@drawable/shepit_launcher_foreground`, `@drawable/shepit_launcher_monochrome`. | Take ours. |
+| `app/src/main/res/values/themes.xml` | `FlorisAppTheme.Splash`: background `@color/shepit_paper`, icon background `@color/shepit_launcher_background`, icon `@drawable/shepit_launcher_foreground`. `FlorisAppTheme`: window and colour background `@color/shepit_paper`. | Take upstream's file, then point those five items at the Shepit resources again. |
 
 ## Upstream parts outside Shepit's scope
 

@@ -1,0 +1,16 @@
+{
+  "uniqueId": "shepit-source-serif-4",
+  "artifactVersion": "4.005",
+  "name": "Source Serif 4",
+  "description": "Typeface of note text in Shepit. Shipped unmodified: SourceSerif4-Regular.ttf and SourceSerif4-It.ttf.",
+  "developers": [
+    {
+      "name": "Adobe",
+      "organisationUrl": "https://www.adobe.com"
+    }
+  ],
+  "website": "https://github.com/adobe-fonts/source-serif",
+  "licenses": [
+    "shepit-source-serif-4-ofl"
+  ]
+}
