@@ -95,11 +95,15 @@ Built in `dictate/capture/` (Beads `shepit-cf8.1`). Later slices call `VoiceNote
 | `VoiceNotes.enqueueRecording` | Moves a finished recording into `filesDir/voice_queue/`, registers it as `PENDING_TRANSCRIPTION` and schedules a run. |
 | `VoiceNotes.observeQueue`, `retryNow` | The queue items with state and last error; "retry now" sends `FAILED` items back and runs the queue. |
 | `VoiceNotes.chooseFolder`, `resetFolder`, `testWrite`, `settings` | The notes folder: a persisted tree URI in Shepit's own preferences file, not in `AppPrefs`. |
+| `VoiceNotesSettings.hasFolderAccess`, `observeFolder` | For the settings screens: whether the persisted grant on the folder is still held, and the folder as a flow. |
 | `VoiceNotes.observeRecentNotes` | The text of the last 20 notes, for the home screen and the widget. |
-| `VoiceNoteWorker` | The only place the queue runs: WorkManager, network required, exponential backoff. |
-| `notes/` | Plain Kotlin: `NoteFileName`, `NoteContent`, `NoteWriter`, `VoiceNoteTransitions`, `VoiceNoteProcessor`, `RecentNotes`. |
+| `VoiceNotes.onAppStart` | Called from `FlorisApplication.init()`: registers audio a crash left untracked in `voice_queue/` and schedules the runs the queue needs. |
+| `VoiceNoteWorker` | The only place the queue runs: WorkManager, exponential backoff, one run at a time. A full run waits for a network connection; a writes-only run (`PENDING_WRITE` items, after a folder is chosen or "retry now") does not. |
+| `notes/` | Plain Kotlin: `NoteFileName`, `NoteContent`, `NoteWriter`, `VoiceNoteTransitions`, `VoiceNoteProcessor`, `RecentNotes`, `QueueReconciler`, `QueuePass`. |
 | `ProviderVoiceNoteTranscriber` | Audio in, text out, through upstream's `ImportTranscriber`: the dictation provider, language, prompt and custom words, and long files cut at pauses to the provider's upload limit. |
 
-The queue and the recent notes live in Shepit's own Room database, `VoiceNotesDatabase`.
+The queue and the recent notes live in Shepit's own Room database, `VoiceNotesDatabase`. Marking an item `DONE`, adding its recent note and pruning the recent notes to 20 are one transaction.
+
+Crash safety of the queue folder: every queue run and every app start first reconciles `voice_queue/` with the queue. Audio no item points at is registered as `PENDING_TRANSCRIPTION`, dated by the file's last-modified time; dead `.part` copies are removed. `enqueueRecording` deletes the caller's file only after the item is saved.
 
 Requirements, edge cases and acceptance scenarios: [spec.md](spec.md).

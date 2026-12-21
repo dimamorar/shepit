@@ -20,8 +20,10 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Update
+import androidx.room.withTransaction
 import dev.patrickgold.florisboard.dictate.capture.notes.RecentNote
 import dev.patrickgold.florisboard.dictate.capture.notes.RecentNotesTable
+import dev.patrickgold.florisboard.dictate.capture.notes.Transactor
 import dev.patrickgold.florisboard.dictate.capture.notes.VoiceNoteItem
 import dev.patrickgold.florisboard.dictate.capture.notes.VoiceNoteQueueStore
 import dev.patrickgold.florisboard.dictate.capture.notes.VoiceNoteState
@@ -143,6 +145,9 @@ abstract class VoiceNotesDatabase : RoomDatabase() {
     abstract fun queue(): VoiceNoteQueueDao
     abstract fun recent(): RecentNoteDao
 
+    /** Runs a block of DAO calls on this database as one transaction. */
+    fun transactor(): Transactor = Transactor { block -> withTransaction { block() } }
+
     companion object {
         private const val NAME = "shepit_voice_notes"
 
@@ -170,7 +175,7 @@ class RoomVoiceNoteQueueStore(
 
     override suspend fun delete(ids: List<Long>) = dao.delete(ids)
 
-    suspend fun insert(item: VoiceNoteItem): Long = dao.insert(VoiceNoteQueueEntity.of(item.copy(id = 0L), clock()))
+    override suspend fun insert(item: VoiceNoteItem): Long = dao.insert(VoiceNoteQueueEntity.of(item.copy(id = 0L), clock()))
 
     fun observe(): Flow<List<VoiceNoteItem>> = dao.observeAll().map { rows -> rows.map { it.toItem() } }
 }

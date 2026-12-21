@@ -34,12 +34,14 @@ class VoiceNoteProcessorTest : FunSpec({
         val folder = MemoryNoteFolder()
         var folderChosen = true
         val recent = MemoryRecentTable()
+        val transactor = MemoryTransactor(queue, recent)
         val processor = VoiceNoteProcessor(
             queue = queue,
             transcriber = transcriber,
             writer = NoteWriter { if (folderChosen) folder else null },
             audio = audio,
             recentNotes = RecentNotes(recent),
+            transactor = transactor,
         )
     }
 
@@ -233,5 +235,71 @@ class VoiceNoteProcessorTest : FunSpec({
         rig.processor.runOnce()
         rig.queue.items.keys shouldBe (6L..25L).toSet()
         rig.audio.present.shouldBeEmpty()
+    }
+
+    test("only the newest finished items are kept, except one whose audio could not be deleted") {
+        val items = (1L..25L).map { queued(it, state = DONE) }
+        val rig = Rig(ScriptedTranscriber(), *items.toTypedArray())
+        rig.audio.undeletable += "/queue/1.wav"
+        rig.processor.runOnce()
+        // Forgotten, item 1's audio would look untracked to the reconciler and be transcribed again.
+        rig.queue.items.keys shouldBe (setOf(1L) + (6L..25L))
+        rig.audio.present shouldBe setOf("/queue/1.wav")
+    }
+
+    test("the writes run writes waiting text and never calls the provider") {
+        val transcriber = ScriptedTranscriber()
+        val waiting = queued(1, millis = CAPTURED_MILLIS).copy(state = PENDING_WRITE, transcript = "written offline")
+        val rig = Rig(transcriber, waiting, queued(2), queued(3, state = TRANSCRIBING))
+
+        val result = rig.processor.runOnce(QueuePass.WRITES)
+
+        result.outcomes shouldBe mapOf(1L to Outcome.WRITTEN)
+        result.needsRetry shouldBe false
+        transcriber.calls shouldBe 0
+        rig.queue[1L].state shouldBe DONE
+        rig.queue[2L].state shouldBe PENDING_TRANSCRIPTION
+        rig.queue[3L].state shouldBe TRANSCRIBING
+        rig.folder.text("2026-12-21-093005.md") shouldBe NoteContent.render("written offline", rig.queue[1L].capturedAt)
+        rig.audio.present shouldBe setOf("/queue/2.wav", "/queue/3.wav")
+    }
+
+    test("a write that fails in the writes run is retried later, still without the provider") {
+        val transcriber = ScriptedTranscriber()
+        val waiting = queued(1).copy(state = PENDING_WRITE, transcript = "text")
+        val rig = Rig(transcriber, waiting).apply { folderChosen = false }
+        rig.processor.runOnce(QueuePass.WRITES).outcomes shouldBe mapOf(1L to Outcome.RETRY)
+        rig.queue[1L].state shouldBe PENDING_WRITE
+        rig.folderChosen = true
+        rig.processor.runOnce(QueuePass.WRITES).outcomes shouldBe mapOf(1L to Outcome.WRITTEN)
+        transcriber.calls shouldBe 0
+    }
+
+    test("DONE, the recent note and the pruning are one transaction") {
+        val rig = Rig(ScriptedTranscriber(TranscriptionOutcome.Text("one too many")), queued(1, millis = CAPTURED_MILLIS + 100_000))
+        repeat(RecentNotes.MAX) { n ->
+            rig.recent.insert(RecentNote(queueItemId = 100L + n, fileName = "old-$n.md", text = "old", capturedAtMillis = CAPTURED_MILLIS + n, zoneId = ZONE))
+        }
+        rig.recent.failDeleteWith = IOException("disk full")
+
+        (runCatching { rig.processor.runOnce() }.exceptionOrNull() is IOException) shouldBe true
+
+        // The pruning failed after DONE and the recent note were saved: all of it is rolled back.
+        rig.queue[1L].state shouldBe PENDING_WRITE
+        rig.recent.rows.size shouldBe RecentNotes.MAX
+        rig.recent.rows.none { it.queueItemId == 1L } shouldBe true
+        rig.audio.present shouldBe setOf("/queue/1.wav")
+        rig.transactor.commits shouldBe 0
+
+        // Accepted: the note reached the folder before the crash, so the retry writes a second copy beside
+        // it rather than over it.
+        rig.recent.failDeleteWith = null
+        rig.processor.runOnce().outcomes shouldBe mapOf(1L to Outcome.WRITTEN)
+        rig.folder.files.keys.toList() shouldContainExactly listOf("2026-12-21-093145.md", "2026-12-21-093145-2.md")
+        rig.queue[1L].state shouldBe DONE
+        rig.queue[1L].fileName shouldBe "2026-12-21-093145-2.md"
+        rig.recent.rows.size shouldBe RecentNotes.MAX
+        rig.recent.rows.single { it.queueItemId == 1L }.fileName shouldBe "2026-12-21-093145-2.md"
+        rig.transactor.commits shouldBe 1
     }
 })

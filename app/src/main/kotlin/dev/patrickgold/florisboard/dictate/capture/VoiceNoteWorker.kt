@@ -13,15 +13,25 @@ package dev.patrickgold.florisboard.dictate.capture
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import dev.patrickgold.florisboard.dictate.capture.notes.QueuePass
 
 /**
- * Runs the voice-note queue in the background. Scheduled by [VoiceNotes] with a network constraint, and
- * retried by WorkManager with exponential backoff while anything is left that a later run may finish.
+ * Runs the voice-note queue in the background. Scheduled by [VoiceNotes]: a [QueuePass.FULL] run waits
+ * for a network connection, a [QueuePass.WRITES] run does not. Retried by WorkManager with exponential
+ * backoff while anything is left that a later run may finish.
  */
 class VoiceNoteWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        val result = VoiceNotes.runQueue(applicationContext)
+        val pass = inputData.getString(KEY_PASS)
+            ?.let { name -> QueuePass.entries.firstOrNull { it.name == name } }
+            ?: QueuePass.FULL
+        val result = VoiceNotes.runQueue(applicationContext, pass)
         return if (result.needsRetry) Result.retry() else Result.success()
+    }
+
+    companion object {
+        /** The [QueuePass] name in the input data. Work saved before the key existed runs as FULL. */
+        const val KEY_PASS = "pass"
     }
 }

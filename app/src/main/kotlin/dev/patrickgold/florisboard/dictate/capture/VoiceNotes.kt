@@ -12,8 +12,10 @@ package dev.patrickgold.florisboard.dictate.capture
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
+import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequest
@@ -21,14 +23,22 @@ import androidx.work.WorkManager
 import dev.patrickgold.florisboard.dictate.capture.notes.AudioFiles
 import dev.patrickgold.florisboard.dictate.capture.notes.NoteFolderException
 import dev.patrickgold.florisboard.dictate.capture.notes.NoteWriter
+import dev.patrickgold.florisboard.dictate.capture.notes.QueueFolder
+import dev.patrickgold.florisboard.dictate.capture.notes.QueueFolderPlan
+import dev.patrickgold.florisboard.dictate.capture.notes.QueuePass
+import dev.patrickgold.florisboard.dictate.capture.notes.QueueReconciler
+import dev.patrickgold.florisboard.dictate.capture.notes.QueuedFile
 import dev.patrickgold.florisboard.dictate.capture.notes.RecentNote
 import dev.patrickgold.florisboard.dictate.capture.notes.RecentNotes
 import dev.patrickgold.florisboard.dictate.capture.notes.VoiceNoteItem
 import dev.patrickgold.florisboard.dictate.capture.notes.VoiceNoteProcessor
 import dev.patrickgold.florisboard.dictate.capture.notes.VoiceNoteState
 import dev.patrickgold.florisboard.dictate.capture.notes.VoiceNoteTransitions
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -48,6 +58,8 @@ import java.util.concurrent.atomic.AtomicInteger
  *   [chooseFolder] and [resetFolder].
  * - The home screen and the widget read [observeRecentNotes].
  *
+ * - `FlorisApplication.init()` calls [onAppStart].
+ *
  * Processing runs in [VoiceNoteWorker] and nowhere else, one run at a time.
  */
 object VoiceNotes {
@@ -55,11 +67,20 @@ object VoiceNotes {
     /** Queued recordings live here, under `filesDir`, until their note is written. */
     const val QUEUE_DIR = "voice_queue"
 
-    private const val WORK_NAME = "shepit-voice-notes"
+    private const val TAG = "VoiceNotes"
     private const val BACKOFF_SECONDS = 30L
 
+    /** Serialises queue runs, so two runs never work on the same item at once. */
     private val runLock = Mutex()
     private val activeRuns = AtomicInteger(0)
+
+    /**
+     * Held while a recording is moved into the queue folder and its item saved, and while the folder is
+     * reconciled with the queue, so reconciling never sees a recording halfway through being queued.
+     */
+    private val queueDirLock = Mutex()
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     fun queueDir(context: Context): File = File(context.applicationContext.filesDir, QUEUE_DIR)
 
@@ -71,6 +92,11 @@ object VoiceNotes {
      *
      * The caller's file is gone afterwards: renamed when it is on the same storage, copied and deleted
      * otherwise.
+     *
+     * Crash-safe in every order: a process that dies after the move and before the item is saved leaves
+     * audio that [reconcile] registers at the next run or app start; a copy that dies leaves a `.part` file
+     * that [reconcile] removes, and the caller's file, which is deleted only once the item is saved; an item
+     * saved without its run scheduled is scheduled by [onAppStart].
      */
     suspend fun enqueueRecording(
         context: Context,
@@ -78,12 +104,35 @@ object VoiceNotes {
         capturedAt: Instant = Instant.now(),
         zone: ZoneId = ZoneId.systemDefault(),
     ): Long = withContext(Dispatchers.IO) {
-        val dir = queueDir(context).apply { mkdirs() }
-        val extension = recording.extension.ifEmpty { "wav" }
-        val target = File(dir, "${UUID.randomUUID()}.$extension")
-        if (!recording.renameTo(target)) {
-            val partial = File(dir, target.name + ".part")
-            recording.inputStream().use { input ->
+        val id = queueDirLock.withLock {
+            val dir = queueDir(context).apply { mkdirs() }
+            val extension = recording.extension.ifEmpty { "wav" }
+            val target = File(dir, "${UUID.randomUUID()}.$extension")
+            val renamed = recording.renameTo(target)
+            if (!renamed) copyInto(recording, target)
+            val id = queueStore(context).insert(
+                VoiceNoteItem(
+                    id = 0L,
+                    audioPath = target.absolutePath,
+                    capturedAtMillis = capturedAt.toEpochMilli(),
+                    zoneId = zone.id,
+                )
+            )
+            if (!renamed) recording.delete()
+            id
+        }
+        schedule(context, QueuePass.FULL)
+        id
+    }
+
+    /**
+     * Copies [source] to [target] through a `.part` file that is synced and then renamed, so [target]
+     * either holds the whole recording or does not exist. A copy that fails removes its `.part` file.
+     */
+    private fun copyInto(source: File, target: File) {
+        val partial = File(target.parentFile, target.name + QueueFolderPlan.PARTIAL_SUFFIX)
+        try {
+            source.inputStream().use { input ->
                 FileOutputStream(partial).use { out ->
                     input.copyTo(out)
                     out.flush()
@@ -91,18 +140,43 @@ object VoiceNotes {
                 }
             }
             check(partial.renameTo(target)) { "Cannot move the recording into the queue" }
-            recording.delete()
+        } catch (e: Throwable) {
+            partial.delete()
+            throw e
         }
-        val id = queueStore(context).insert(
-            VoiceNoteItem(
-                id = 0L,
-                audioPath = target.absolutePath,
-                capturedAtMillis = capturedAt.toEpochMilli(),
-                zoneId = zone.id,
-            )
-        )
-        schedule(context)
-        id
+    }
+
+    /**
+     * Called once per process start, from `FlorisApplication.init()`: registers audio a crash left in
+     * the queue folder and schedules the runs the queue needs. Without it, an item saved by a process
+     * that died before scheduling its run would wait for the next recording.
+     */
+    fun onAppStart(context: Context) {
+        val appContext = context.applicationContext
+        appScope.launch {
+            try {
+                reconcile(appContext)
+                // KEEP: a run that is already waiting or running is left alone, so nothing that is out is
+                // cancelled; only a queue nobody is working on gets a new run.
+                for (pass in QueuePass.neededFor(queueStore(appContext).all())) {
+                    schedule(appContext, pass, ExistingWorkPolicy.KEEP)
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Cannot check the voice-note queue at start", e)
+            }
+        }
+    }
+
+    /** Registers untracked audio in the queue folder and removes dead partial copies. */
+    private suspend fun reconcile(context: Context) {
+        queueDirLock.withLock {
+            val registered = QueueReconciler(
+                queue = queueStore(context),
+                folder = DiskQueueFolder(queueDir(context)),
+                zoneId = { ZoneId.systemDefault().id },
+            ).reconcile()
+            if (registered.isNotEmpty()) Log.i(TAG, "Registered ${registered.size} recording(s) left by a crash")
+        }
     }
 
     /** Every queue item, oldest first, finished ones included (the newest of them only). */
@@ -111,22 +185,25 @@ object VoiceNotes {
     /** The last [RecentNotes.MAX] notes written, newest first. */
     fun observeRecentNotes(context: Context): Flow<List<RecentNote>> = recentTable(context).observe()
 
-    /** Sends failed items back to the step they failed at and runs the queue now. */
+    /**
+     * Sends failed items back to the step they failed at and runs the queue now. Notes waiting for the
+     * folder are written at once, with or without a connection.
+     */
     suspend fun retryNow(context: Context) {
         val store = queueStore(context)
         for (item in store.all()) {
             if (item.state == VoiceNoteState.FAILED) store.update(VoiceNoteTransitions.retry(item))
         }
-        schedule(context)
+        for (pass in QueuePass.neededFor(store.all())) schedule(context, pass)
     }
 
     /**
-     * Takes the folder picked with `OpenDocumentTree`, persists access to it, and runs the queue so notes
-     * that waited for a folder are written.
+     * Takes the folder picked with `OpenDocumentTree`, persists access to it, and writes the notes that
+     * waited for a folder at once, with or without a connection.
      */
     fun chooseFolder(context: Context, treeUri: Uri) {
         settings(context).chooseFolder(treeUri)
-        schedule(context)
+        schedule(context, QueuePass.WRITES)
     }
 
     fun resetFolder(context: Context) = settings(context).resetFolder()
@@ -139,26 +216,53 @@ object VoiceNotes {
         }
     }
 
-    /**
-     * Starts a queue run. While a run is going, the new one is appended after it instead of replacing it,
-     * so a request that is already out is never cancelled and paid for twice. Otherwise the new run replaces
-     * one that is waiting out a backoff, so fresh work does not wait for it.
-     */
+    /** Starts every kind of queue run: transcription when connected, and the folder writes at once. */
     fun schedule(context: Context) {
-        val request = OneTimeWorkRequest.Builder(VoiceNoteWorker::class.java)
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_SECONDS, TimeUnit.SECONDS)
-            .build()
-        val policy = if (activeRuns.get() > 0) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE
-        WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(WORK_NAME, policy, request)
+        for (pass in QueuePass.entries) schedule(context, pass)
     }
 
-    /** One pass over the queue. Called by [VoiceNoteWorker]; runs are serialised. */
-    internal suspend fun runQueue(context: Context): VoiceNoteProcessor.RunResult {
+    /**
+     * Starts a queue run of kind [pass], each kind under its own unique work name.
+     *
+     * - [QueuePass.FULL] waits for a connection: it may call the provider. [QueuePass.WRITES] has no
+     *   constraint: writing through the Storage Access Framework needs no network.
+     * - While a run of either kind is going, the new one is appended after its own kind instead of
+     *   replacing it, so a request that is already out is never cancelled and paid for twice (a WRITES run
+     *   never sends one). Otherwise the new run replaces one that is waiting out a backoff, so fresh work
+     *   does not wait for it.
+     * - Both kinds go through [runQueue], whose lock keeps two runs off the same item.
+     */
+    private fun schedule(context: Context, pass: QueuePass, policy: ExistingWorkPolicy? = null) {
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(if (pass == QueuePass.FULL) NetworkType.CONNECTED else NetworkType.NOT_REQUIRED)
+            .build()
+        val request = OneTimeWorkRequest.Builder(VoiceNoteWorker::class.java)
+            .setConstraints(constraints)
+            .setInputData(Data.Builder().putString(VoiceNoteWorker.KEY_PASS, pass.name).build())
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_SECONDS, TimeUnit.SECONDS)
+            .build()
+        val chosen = policy
+            ?: if (activeRuns.get() > 0) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE
+        WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(workName(pass), chosen, request)
+    }
+
+    private fun workName(pass: QueuePass): String = when (pass) {
+        QueuePass.FULL -> "shepit-voice-notes"
+        QueuePass.WRITES -> "shepit-voice-notes-write"
+    }
+
+    /**
+     * One pass over the queue. Called by [VoiceNoteWorker]; runs are serialised. Each run first reconciles
+     * the queue folder, so audio a crash left untracked is picked up by the next run of either kind.
+     */
+    internal suspend fun runQueue(context: Context, pass: QueuePass): VoiceNoteProcessor.RunResult {
         activeRuns.incrementAndGet()
         try {
             return runLock.withLock {
-                withContext(Dispatchers.IO) { processor(context).runOnce() }
+                withContext(Dispatchers.IO) {
+                    reconcile(context)
+                    processor(context).runOnce(pass)
+                }
             }
         } finally {
             activeRuns.decrementAndGet()
@@ -173,6 +277,7 @@ object VoiceNotes {
             writer = NoteWriter { folder(appContext) },
             audio = DiskAudioFiles,
             recentNotes = RecentNotes(recentTable(appContext)),
+            transactor = VoiceNotesDatabase.get(appContext).transactor(),
         )
     }
 
@@ -184,6 +289,17 @@ object VoiceNotes {
     private fun queueStore(context: Context) = RoomVoiceNoteQueueStore(VoiceNotesDatabase.get(context).queue())
 
     private fun recentTable(context: Context) = RoomRecentNotesTable(VoiceNotesDatabase.get(context).recent())
+
+    private class DiskQueueFolder(private val dir: File) : QueueFolder {
+        override fun files(): List<QueuedFile> =
+            dir.listFiles().orEmpty()
+                .filter { it.isFile }
+                .map { QueuedFile(it.absolutePath, it.name, it.length(), it.lastModified()) }
+
+        override fun delete(path: String) {
+            File(path).delete()
+        }
+    }
 
     private object DiskAudioFiles : AudioFiles {
         override fun exists(path: String): Boolean = File(path).let { it.isFile && it.length() > 0L }

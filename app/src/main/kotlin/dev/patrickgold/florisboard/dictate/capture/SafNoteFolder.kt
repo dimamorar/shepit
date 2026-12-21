@@ -64,12 +64,22 @@ class SafNoteFolder(
             runCatching { DocumentsContract.deleteDocument(resolver, document) }
             throw e
         }
+        // The note is written: from here on nothing may throw, or the retry would write it a second time.
+        // When the provider cannot tell the name it gave, the requested name is recorded. It is right unless
+        // the provider renamed the file, which it does only when another app took that name between
+        // names() and createDocument(). The recorded name is a label for the queue and the recent notes;
+        // the app never opens, replaces or deletes a note by it, so a wrong label loses nothing.
         return displayName(document) ?: name
     }
 
     /**
      * "Test write": creates a hidden probe file, writes it, and removes it again. Throws what a note write
      * would throw.
+     *
+     * Accepted (review of shepit-cf8.1): if the delete fails or the process dies before it, a
+     * `.shepit-write-test-…` file stays in the folder. The app does not list or read the folder for
+     * anything but name collisions, and deleting leftovers would mean deleting files it did not just
+     * create, which the append-only rule forbids; the user can delete the file.
      */
     fun probe() {
         val name = ".shepit-write-test-${System.currentTimeMillis()}"

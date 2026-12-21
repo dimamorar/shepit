@@ -56,6 +56,7 @@ Add a row for each upstream file a PR edits: the file, the hook, and how to re-a
 | `app/src/debug/res/values/strings.xml`, `app/src/beta/res/values/strings.xml` | `floris_app_name` is `Shepit Debug` / `Shepit Beta`. | Take upstream's file, put `Shepit` back in place of `Dictate`. |
 | `app/src/main/kotlin/dev/patrickgold/florisboard/app/settings/advanced/RestoreScreen.kt` | `Restore.PACKAGE_NAME = "dev.morar.shepit"`, so Shepit's own backups restore without the third-party warning. | Take upstream's file, set the constant back to `dev.morar.shepit`. |
 | `app/src/androidTest/kotlin/dev/patrickgold/florisboard/ExampleInstrumentedTest.kt` | Expects package `dev.morar.shepit`. | Take upstream's file, put `dev.morar.shepit` back in the assertion. |
+| `app/src/main/kotlin/dev/patrickgold/florisboard/FlorisApplication.kt` | One line at the end of `init()`: `dev.patrickgold.florisboard.dictate.capture.VoiceNotes.onAppStart(this)`, so the voice-note queue recovers after a crash. | Take upstream's file, put the line back as the last statement of `init()`. |
 
 ## Upstream parts outside Shepit's scope
 

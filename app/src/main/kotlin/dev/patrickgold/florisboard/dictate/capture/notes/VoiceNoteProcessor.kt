@@ -17,6 +17,10 @@ import kotlin.coroutines.cancellation.CancellationException
 /** The persistent queue, as the processor needs it. */
 interface VoiceNoteQueueStore {
     suspend fun all(): List<VoiceNoteItem>
+
+    /** Saves a new item and returns its id; the id of [item] is ignored. */
+    suspend fun insert(item: VoiceNoteItem): Long
+
     suspend fun update(item: VoiceNoteItem)
     suspend fun delete(ids: List<Long>)
 }
@@ -40,6 +44,19 @@ sealed interface TranscriptionOutcome {
     data class Failed(val error: String, val permanent: Boolean = false) : TranscriptionOutcome
 }
 
+/**
+ * Runs [inTransaction]'s block as one database transaction: every write in it is saved, or none is. The device
+ * implementation is Room's `withTransaction`; tests roll their in-memory tables back.
+ */
+fun interface Transactor {
+    suspend fun inTransaction(block: suspend () -> Unit)
+
+    companion object {
+        /** No transaction at all, for callers that do not need one. */
+        val NONE = Transactor { block -> block() }
+    }
+}
+
 /** Audio file in, text out. The device implementation calls the configured provider. */
 fun interface VoiceNoteTranscriber {
     suspend fun transcribe(audioPath: String): TranscriptionOutcome
@@ -58,6 +75,7 @@ class VoiceNoteProcessor(
     private val writer: TranscriptWriter,
     private val audio: AudioFiles,
     private val recentNotes: RecentNotesStore,
+    private val transactor: Transactor = Transactor.NONE,
 ) {
 
     enum class Outcome { WRITTEN, NOTHING_SAID, RETRY, FAILED, SKIPPED }
@@ -68,16 +86,16 @@ class VoiceNoteProcessor(
     }
 
     /**
-     * Works through every actionable item once, oldest first. Items queued while the run is going are
+     * Works through every item [pass] takes once, oldest first. Items queued while the run is going are
      * picked up by the same run.
      */
-    suspend fun runOnce(): RunResult {
+    suspend fun runOnce(pass: QueuePass = QueuePass.FULL): RunResult {
         cleanUp()
         val seen = HashSet<Long>()
         val outcomes = LinkedHashMap<Long, Outcome>()
         while (true) {
             val next = queue.all()
-                .filter { it.state.isActionable && it.id !in seen }
+                .filter { pass.takes(it.state) && it.id !in seen }
                 .minWithOrNull(compareBy<VoiceNoteItem>({ it.capturedAtMillis }, { it.id }))
                 ?: break
             seen += next.id
@@ -127,16 +145,28 @@ class VoiceNoteProcessor(
         return when (val written = writer.write(transcript, current.capturedAt)) {
             is NoteWriteResult.Written -> {
                 val done = VoiceNoteTransitions.written(current, written.fileName)
-                queue.update(done)
-                recentNotes.add(
-                    RecentNote(
-                        queueItemId = done.id,
-                        fileName = written.fileName,
-                        text = transcript,
-                        capturedAtMillis = done.capturedAtMillis,
-                        zoneId = done.zoneId,
-                    )
-                )
+                // DONE, the recent note and the pruning of recent notes are one transaction, so a crash cannot
+                // leave a written note out of the recent notes or leave more than RecentNotes.MAX of them. It is
+                // not cancellable: the note is in the folder already, and only a saved DONE keeps it from
+                // being written again.
+                //
+                // Accepted (review of shepit-cf8.1): a process that dies after the folder took the note and
+                // before this transaction commits leaves the item in PENDING_WRITE, and the retry writes a
+                // second copy under the next free `-N` name. Nothing is lost and no file is overwritten.
+                withContext(NonCancellable) {
+                    transactor.inTransaction {
+                        queue.update(done)
+                        recentNotes.add(
+                            RecentNote(
+                                queueItemId = done.id,
+                                fileName = written.fileName,
+                                text = transcript,
+                                capturedAtMillis = done.capturedAtMillis,
+                                zoneId = done.zoneId,
+                            )
+                        )
+                    }
+                }
                 audio.delete(done.audioPath)
                 Outcome.WRITTEN
             }
@@ -157,6 +187,9 @@ class VoiceNoteProcessor(
     /**
      * Deletes audio a finished item still has (left by a run that died between saving DONE and deleting
      * the file) and forgets finished items beyond the newest [KEEP_DONE].
+     *
+     * An item whose audio could not be deleted is kept: forgotten, its audio would look untracked to
+     * [QueueReconciler] and be transcribed a second time.
      */
     private suspend fun cleanUp() {
         val done = queue.all().filter { it.state == VoiceNoteState.DONE }
@@ -164,6 +197,7 @@ class VoiceNoteProcessor(
         val old = done
             .sortedWith(compareByDescending<VoiceNoteItem> { it.capturedAtMillis }.thenByDescending { it.id })
             .drop(KEEP_DONE)
+            .filterNot { audio.exists(it.audioPath) }
         if (old.isNotEmpty()) queue.delete(old.map { it.id })
     }
 

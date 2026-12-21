@@ -59,16 +59,61 @@ class MemoryQueue(vararg items: VoiceNoteItem) : VoiceNoteQueueStore {
     override suspend fun delete(ids: List<Long>) {
         ids.forEach { items.remove(it) }
     }
+
+    override suspend fun insert(item: VoiceNoteItem): Long {
+        val id = (items.keys.maxOrNull() ?: 0L) + 1L
+        items[id] = item.copy(id = id)
+        return id
+    }
 }
 
 class MemoryAudio(vararg paths: String) : AudioFiles {
     val present = paths.toMutableSet()
     val deleted = mutableListOf<String>()
 
+    /** Paths whose delete fails silently, as `File.delete()` does. */
+    val undeletable = mutableSetOf<String>()
+
     override fun exists(path: String): Boolean = path in present
 
     override fun delete(path: String) {
+        if (path in undeletable) return
         if (present.remove(path)) deleted += path
+    }
+}
+
+/** A queue folder in memory, keyed by path. */
+class MemoryQueueFolder(vararg files: QueuedFile) : QueueFolder {
+    val files = LinkedHashMap<String, QueuedFile>().apply { files.forEach { put(it.path, it) } }
+
+    override fun files(): List<QueuedFile> = files.values.toList()
+
+    override fun delete(path: String) {
+        files.remove(path)
+    }
+}
+
+/**
+ * A database transaction over the in-memory queue and recent notes: a block that throws leaves both
+ * tables as they were before it.
+ */
+class MemoryTransactor(private val queue: MemoryQueue, private val recent: MemoryRecentTable) : Transactor {
+    var commits = 0
+        private set
+
+    override suspend fun inTransaction(block: suspend () -> Unit) {
+        val items = LinkedHashMap(queue.items)
+        val rows = recent.rows.toList()
+        try {
+            block()
+            commits++
+        } catch (e: Throwable) {
+            queue.items.clear()
+            queue.items.putAll(items)
+            recent.rows.clear()
+            recent.rows.addAll(rows)
+            throw e
+        }
     }
 }
 
@@ -88,6 +133,9 @@ class MemoryRecentTable : RecentNotesTable {
     private var nextId = 1L
     val rows = mutableListOf<RecentNote>()
 
+    /** Thrown by the next delete, the pruning step of [RecentNotes.add]. */
+    var failDeleteWith: Exception? = null
+
     override suspend fun insert(note: RecentNote) {
         rows += note.copy(id = nextId++)
     }
@@ -96,6 +144,7 @@ class MemoryRecentTable : RecentNotesTable {
         rows.sortedWith(compareByDescending<RecentNote> { it.capturedAtMillis }.thenByDescending { it.id }).map { it.id }
 
     override suspend fun delete(ids: List<Long>) {
+        failDeleteWith?.let { throw it }
         rows.removeAll { it.id in ids }
     }
 }

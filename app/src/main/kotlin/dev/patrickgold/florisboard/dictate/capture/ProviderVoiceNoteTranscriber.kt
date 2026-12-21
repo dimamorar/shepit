@@ -12,11 +12,13 @@ package dev.patrickgold.florisboard.dictate.capture
 
 import android.content.Context
 import dev.patrickgold.florisboard.app.FlorisPreferenceStore
+import dev.patrickgold.florisboard.appContext
 import dev.patrickgold.florisboard.dictate.capture.notes.NoteWriter
 import dev.patrickgold.florisboard.dictate.capture.notes.TranscriptionOutcome
 import dev.patrickgold.florisboard.dictate.capture.notes.VoiceNoteTranscriber
 import dev.patrickgold.florisboard.dictate.importer.ImportTranscriber
 import dev.patrickgold.florisboard.dictate.provider.DictateApiException
+import kotlinx.coroutines.flow.first
 import java.io.File
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -36,6 +38,10 @@ class ProviderVoiceNoteTranscriber(context: Context) : VoiceNoteTranscriber {
     private val appContext = context.applicationContext
 
     override suspend fun transcribe(audioPath: String): TranscriptionOutcome {
+        // WorkManager may start the queue in a process it has just started, and FlorisApplication loads the
+        // preference store asynchronously: before it is loaded, every setting reads as its default, and
+        // the recording would go to the default provider with the default language.
+        appContext.appContext().value.preferenceStoreLoaded.first { it }
         val prefs by FlorisPreferenceStore
         return try {
             val text = ImportTranscriber.transcribe(
