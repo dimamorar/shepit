@@ -2,6 +2,10 @@ name: CI
 
 # Builds the debug APK and runs the unit tests. This is how a change is verified from a machine
 # without the Android toolchain; see docs/shepit/build-and-verify.md.
+#
+# On main (a push or a manual run) it also builds the release APK and, once the signing secrets
+# exist, publishes it as the rolling pre-release `latest-build`, signed with one stable key so each
+# build installs over the previous one. tools/release-key-setup.sh creates the key and the secrets.
 on:
   pull_request:
   push:
@@ -10,7 +14,9 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer commit cancels a pull request's run. Runs on main queue instead, so a publish is never
+  # cut off halfway and the last merge is the one that ends up published.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -19,6 +25,9 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    outputs:
+      signed: ${{ steps.signing.outputs.signed }}
+      version: ${{ steps.release.outputs.version }}
     steps:
       - uses: actions/checkout@v4
 
@@ -75,6 +84,80 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
+      # The release build only runs outside pull requests: secrets never reach a pull request from a
+      # fork, and a pull request has nothing to publish. Upstream's app/build.gradle.kts signs the
+      # release build type when keystore.properties exists at the repository root, so the job writes
+      # that file and the keystore here and deletes both after the build. Neither is ever uploaded.
+      - name: Set up release signing
+        id: signing
+        if: github.event_name != 'pull_request'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.SHEPIT_RELEASE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.SHEPIT_RELEASE_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.SHEPIT_RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.SHEPIT_RELEASE_KEY_PASSWORD }}
+        run: |
+          set_count=0
+          for value in "$KEYSTORE_BASE64" "$KEYSTORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD"; do
+            [[ -n "$value" ]] && set_count=$((set_count + 1))
+          done
+          if (( set_count == 0 )); then
+            echo "::notice title=Publishing skipped::The release signing secrets are not set, so the release APK is built unsigned and not published. Run tools/release-key-setup.sh once to set them."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if (( set_count < 4 )); then
+            echo "::error title=Release signing::Only $set_count of the 4 SHEPIT_RELEASE_* secrets are set. Re-run tools/release-key-setup.sh."
+            exit 1
+          fi
+          umask 077
+          keystore="$RUNNER_TEMP/shepit-release.p12"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          # java.util.Properties reads a backslash as an escape, so double it.
+          escape() { printf '%s' "${1//\\/\\\\}"; }
+          {
+            printf 'storeFile=%s\n' "$keystore"
+            printf 'storePassword=%s\n' "$(escape "$KEYSTORE_PASSWORD")"
+            printf 'keyAlias=%s\n' "$(escape "$KEY_ALIAS")"
+            printf 'keyPassword=%s\n' "$(escape "$KEY_PASSWORD")"
+          } > keystore.properties
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      # versionName becomes e.g. 6.5.1-build.57: the version from gradle.properties plus this
+      # workflow's run number, so the About screen and Obtainium can tell builds apart. versionCode
+      # stays the one in gradle.properties; Android installs an update with an equal versionCode as
+      # long as the signature matches, and upstream only ever raises it.
+      - name: Build the release APK
+        id: release
+        if: github.event_name != 'pull_request'
+        run: |
+          base=$(grep '^projectVersionName=' gradle.properties | cut -d= -f2 | cut -d- -f1)
+          version="$base-build.$GITHUB_RUN_NUMBER"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          ./gradlew :app:assembleRelease -PprojectVersionName="$version"
+          ls -l app/build/outputs/apk/release/
+
+      - name: Remove the signing files
+        if: always() && github.event_name != 'pull_request'
+        run: rm -f keystore.properties "$RUNNER_TEMP/shepit-release.p12"
+
+      - name: Check the release APK signature
+        if: steps.signing.outputs.signed == 'true'
+        run: |
+          build_tools=$(grep '^buildTools ' gradle/tools.versions.toml | sed -E 's/.*"(.*)".*/\1/')
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk dist/shepit.apk
+          "$ANDROID_HOME/build-tools/$build_tools/apksigner" verify --print-certs dist/shepit.apk
+
+      - name: Upload the release APK
+        if: steps.signing.outputs.signed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: shepit-release-apk
+          path: dist/shepit.apk
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Upload the test reports
         if: failure()
         uses: actions/upload-artifact@v4
@@ -82,3 +165,44 @@ jobs:
           name: test-reports
           path: "**/build/reports/tests/"
           if-no-files-found: ignore
+
+  # The only job that may write to the repository, and it runs no build code. It replaces the one
+  # rolling pre-release, so the download link stays the same and there is never more than one.
+  publish:
+    needs: build
+    if: needs.build.outputs.signed == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: publish-prerelease
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: latest-build
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: shepit-release-apk
+          path: dist
+
+      - name: Replace the pre-release
+        run: |
+          link="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG/shepit.apk"
+          notes="Built from $GITHUB_SHA on main ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID).
+
+          Direct download: $link
+
+          Installs over any earlier build from this page without losing settings. See docs/shepit/build-and-verify.md."
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release delete "$TAG" --cleanup-tag --yes
+          fi
+          gh release create "$TAG" dist/shepit.apk \
+            --prerelease \
+            --target "$GITHUB_SHA" \
+            --title "$VERSION" \
+            --notes "$notes"
+          echo "::notice title=Published::$VERSION is at $link"
