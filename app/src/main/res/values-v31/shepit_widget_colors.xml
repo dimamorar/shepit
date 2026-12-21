@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shepit widget, "as wallpaper" on Android 12 and later: paper and ink from the system's dynamic colours, as
+     mockup 05 draws it (a pale accent paper, deep accent ink). The launcher resolves them, so the widget follows
+     a new wallpaper and the system's dark theme without the app redrawing it. -->
+<resources>
+    <color name="shepit_widget_wallpaper_paper">@android:color/system_accent1_100</color>
+    <color name="shepit_widget_wallpaper_tone">@android:color/system_accent1_200</color>
+    <color name="shepit_widget_wallpaper_ink">@android:color/system_accent1_900</color>
+    <color name="shepit_widget_wallpaper_ink2">@android:color/system_accent1_700</color>
+    <color name="shepit_widget_wallpaper_ink3">@android:color/system_accent1_600</color>
+    <color name="shepit_widget_wallpaper_on_ink">@android:color/system_accent1_100</color>
+</resources>

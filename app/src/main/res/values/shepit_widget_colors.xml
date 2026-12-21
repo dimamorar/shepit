@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shepit widget (shepit-cf8.4). The renderer sets every colour from ShepitPalette; these are only
+     - the light look, for the launcher's preview before the app draws, and
+     - the "as wallpaper" look's paper and ink, which values-v31 and values-night-v31 take from the system's
+       dynamic colours. Below Android 12 the look is not offered and the light palette stands in. -->
+<resources>
+    <color name="shepit_widget_preview_paper">#FFF6F3EC</color>
+    <color name="shepit_widget_preview_ink">#FF17160F</color>
+    <color name="shepit_widget_preview_ink2">#FF5F5C52</color>
+    <color name="shepit_widget_preview_ink3">#FF9B978B</color>
+    <color name="shepit_widget_preview_on_ink">#FFF6F3EC</color>
+
+    <color name="shepit_widget_wallpaper_paper">#FFF6F3EC</color>
+    <color name="shepit_widget_wallpaper_tone">#FFECE8DE</color>
+    <color name="shepit_widget_wallpaper_ink">#FF17160F</color>
+    <color name="shepit_widget_wallpaper_ink2">#FF5F5C52</color>
+    <color name="shepit_widget_wallpaper_ink3">#FF9B978B</color>
+    <color name="shepit_widget_wallpaper_on_ink">#FFF6F3EC</color>
+</resources>

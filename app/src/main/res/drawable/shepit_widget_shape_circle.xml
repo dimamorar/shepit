@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shepit widget: the capsule's round button (`.wg .cb`). The renderer tints it. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <solid android:color="@color/shepit_widget_preview_ink" />
+</shape>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shepit widget: the 2×2 card's background, with the launcher's widget radius from Android 12 on. The renderer tints it with the state's colour. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/shepit_widget_preview_paper" />
+    <corners android:radius="@dimen/shepit_widget_card_radius" />
+</shape>

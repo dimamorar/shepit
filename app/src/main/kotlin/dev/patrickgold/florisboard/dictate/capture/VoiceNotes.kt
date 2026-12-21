@@ -34,6 +34,7 @@ import dev.patrickgold.florisboard.dictate.capture.notes.VoiceNoteItem
 import dev.patrickgold.florisboard.dictate.capture.notes.VoiceNoteProcessor
 import dev.patrickgold.florisboard.dictate.capture.notes.VoiceNoteState
 import dev.patrickgold.florisboard.dictate.capture.notes.VoiceNoteTransitions
+import dev.patrickgold.florisboard.dictate.capture.widget.CaptureWidgets
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -156,6 +157,8 @@ object VoiceNotes {
         // and starts the status notifications of the capture service (shepit-cf8.2).
         CaptureRecovery.onAppStart(appContext)
         CaptureStatusNotifier.start(appContext)
+        // Keeps the home-screen widgets in step with the status, the last note and the folder (shepit-cf8.4).
+        CaptureWidgets.start(appContext)
         appScope.launch {
             try {
                 reconcile(appContext)

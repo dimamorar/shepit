@@ -143,9 +143,9 @@ internal fun NotesScaffold(
     }
 }
 
-/** The one main button docked at the bottom (`.dock .rec`). */
+/** The one main button docked at the bottom (`.dock .rec`); [icon] is left out for a plain "Done". */
 @Composable
-internal fun NotesDockButton(text: String, icon: Int, onClick: () -> Unit) {
+internal fun NotesDockButton(text: String, icon: Int?, onClick: () -> Unit) {
     val colors = ShepitTheme.colors
     Box(
         modifier = Modifier
@@ -166,7 +166,7 @@ internal fun NotesDockButton(text: String, icon: Int, onClick: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ShepitIcon(id = icon, contentDescription = null, modifier = Modifier.size(22.dp), tint = colors.onInk)
+            if (icon != null) ShepitIcon(id = icon, contentDescription = null, modifier = Modifier.size(22.dp), tint = colors.onInk)
             Text(
                 text = text,
                 color = colors.onInk,
@@ -246,6 +246,7 @@ internal fun NotesIcon.drawable(): Int = when (this) {
     NotesIcon.BATTERY -> ShepitIcons.BatteryCharging
     NotesIcon.MOON -> ShepitIcons.Moon
     NotesIcon.PANEL_TOP -> ShepitIcons.PanelTop
+    NotesIcon.LAYOUT_GRID -> ShepitIcons.LayoutGrid
 }
 
 /**

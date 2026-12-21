@@ -100,6 +100,7 @@ class ShepitStatusMapperTest {
         val status = map(queue = listOf(item(1, VoiceNoteState.DONE, fileName = saved.fileName)), saved = saved)
         assertEquals(ShepitState.SAVED, status.state)
         assertEquals("2026-12-20-144200.md", status.savedFileName)
+        assertEquals(now - 1_000L, status.savedAtMs)
         val old = SavedNote("a.md", now - ShepitStatusMapper.SAVED_SHOWN_MS)
         assertEquals(ShepitState.READY, map(saved = old).state)
     }

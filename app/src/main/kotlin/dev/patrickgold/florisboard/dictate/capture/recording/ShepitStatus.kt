@@ -48,6 +48,8 @@ data class ShepitStatus(
     val failedCount: Int = 0,
     /** The file name of the note just written, in [ShepitState.SAVED]. */
     val savedFileName: String? = null,
+    /** The `elapsedRealtime` the note in [savedFileName] was seen written at; "saved" ends [ShepitStatusMapper.SAVED_SHOWN_MS] after it. */
+    val savedAtMs: Long? = null,
 ) {
     /** Every recording still on its way to a note. */
     val queuedCount: Int
@@ -119,7 +121,7 @@ object ShepitStatusMapper {
         val savedNow = lastSaved?.takeIf { nowMs - it.atMs in 0L until SAVED_SHOWN_MS }
         return when {
             transcribing > 0 -> base.copy(state = ShepitState.TRANSCRIBING)
-            savedNow != null -> base.copy(state = ShepitState.SAVED, savedFileName = savedNow.fileName)
+            savedNow != null -> base.copy(state = ShepitState.SAVED, savedFileName = savedNow.fileName, savedAtMs = savedNow.atMs)
             waitingForFolder > 0 -> base.copy(state = ShepitState.FOLDER_UNAVAILABLE)
             waitingForNetwork > 0 -> base.copy(state = ShepitState.WAITING_FOR_NETWORK)
             else -> base

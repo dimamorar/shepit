@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shepit: the home-screen widget and its editor (shepit-cf8.4). Russian wording follows the mockup, sections 03, 04 and 05. -->
+<resources>
+    <!-- The launcher's widget picker -->
+    <string name="shepit_widget_capsule_label">New note</string>
+    <string name="shepit_widget_capsule_description">Starts a voice note with one tap and saves it with the next</string>
+    <string name="shepit_widget_card_label">Last note</string>
+    <string name="shepit_widget_card_description">The last note, the queue and a button for a new note</string>
+    <!-- The picker's preview only: a sample folder and note -->
+    <string name="shepit_widget_preview_folder" translatable="false">Inbox</string>
+    <string name="shepit_widget_preview_note">Call Oleg about the contract before Friday and send the edits to the second section.</string>
+
+    <!-- 2×1 capsule (mockup 04) -->
+    <string name="shepit_widget_note">Note</string>
+    <string name="shepit_widget_folder">Folder</string>
+    <string name="shepit_widget_microphone">Microphone</string>
+    <string name="shepit_widget_new_note">New note</string>
+    <string name="shepit_widget_recording">Recording</string>
+    <string name="shepit_widget_paused">Paused</string>
+    <string name="shepit_widget_transcribing">Transcribing…</string>
+    <plurals name="shepit_widget_waiting_network">
+        <item quantity="one">%1$d waits for network</item>
+        <item quantity="other">%1$d wait for network</item>
+    </plurals>
+    <string name="shepit_widget_saved">Saved</string>
+    <string name="shepit_widget_choose_again">Choose again</string>
+    <string name="shepit_widget_choose">Choose</string>
+    <string name="shepit_widget_allow">Allow</string>
+    <!-- After "Microphone", while the recording starts -->
+    <string name="shepit_widget_opening">Opening…</string>
+
+    <!-- 2×2 card (mockup 04) -->
+    <string name="shepit_widget_save">Save</string>
+    <string name="shepit_widget_transcribing_short">Transcribing</string>
+    <plurals name="shepit_widget_in_queue">
+        <item quantity="one">%1$d in queue</item>
+        <item quantity="other">%1$d in queue</item>
+    </plurals>
+    <string name="shepit_widget_queue_empty">Queue is empty</string>
+    <string name="shepit_widget_waiting_network_detail">Waiting for network</string>
+    <string name="shepit_widget_nothing_waits">Nothing waits for the network</string>
+    <string name="shepit_widget_folder_needed">Folder needed</string>
+    <plurals name="shepit_widget_notes_waiting">
+        <item quantity="one">%1$d note waits, its text is safe</item>
+        <item quantity="other">%1$d notes wait, their text is safe</item>
+    </plurals>
+    <string name="shepit_widget_choose_folder_hint">Choose where notes go</string>
+    <string name="shepit_widget_microphone_needed">Microphone needed</string>
+    <string name="shepit_widget_microphone_hint">Needs microphone access to record</string>
+    <string name="shepit_widget_no_notes">Your notes will appear here</string>
+    <string name="shepit_widget_opening_microphone">Opening the microphone…</string>
+
+    <!-- The widget's state, for TalkBack: said before what a tap does -->
+    <string name="shepit_widget_spoken" translatable="false">%1$s. %2$s</string>
+    <string name="shepit_widget_state_ready">Ready to record</string>
+    <string name="shepit_widget_state_opening">Opening the microphone</string>
+    <string name="shepit_widget_state_recording">Recording</string>
+    <string name="shepit_widget_state_paused">Paused, %1$d min</string>
+    <string name="shepit_widget_state_transcribing">Transcribing</string>
+    <string name="shepit_widget_state_saved">Note saved</string>
+    <string name="shepit_widget_state_folder_unavailable">The notes folder cannot be reached</string>
+    <string name="shepit_widget_state_no_folder">No folder for voice notes</string>
+    <string name="shepit_widget_state_no_microphone">No microphone access</string>
+
+    <!-- What a tap does, for TalkBack -->
+    <string name="shepit_widget_action_new_note">Start a voice note</string>
+    <string name="shepit_widget_action_save">Save the recording</string>
+    <string name="shepit_widget_action_choose_folder">Choose a folder for voice notes</string>
+    <string name="shepit_widget_action_allow">Allow the microphone for voice notes</string>
+
+    <!-- The editor (mockup 05) -->
+    <string name="shepit_widget_editor_title">Widget</string>
+    <string name="shepit_widget_editor_close">Close</string>
+    <string name="shepit_widget_look_light">Light</string>
+    <string name="shepit_widget_look_dark">Dark</string>
+    <string name="shepit_widget_look_wallpaper">As wallpaper</string>
+    <string name="shepit_widget_show_note">Last note</string>
+    <string name="shepit_widget_show_note_subtitle">First lines, in the 2×2 size</string>
+    <string name="shepit_widget_show_queue">Queue</string>
+    <string name="shepit_widget_show_queue_subtitle">How many recordings wait for the network</string>
+    <string name="shepit_widget_editor_done">Done</string>
+
+    <!-- The row in the launch card of the Voice notes section (mockup 03) -->
+    <string name="shepit_widget_row_title">Widget</string>
+    <string name="shepit_widget_row_subtitle">A button on the home screen</string>
+    <string name="shepit_widget_row_hint">Touch and hold the home screen, tap Widgets and find Shepit</string>
+    <string name="shepit_widget_row_add">Add</string>
+    <string name="shepit_widget_row_added">Added</string>
+    <string name="shepit_widget_add_failed">Could not add the widget</string>
+</resources>
