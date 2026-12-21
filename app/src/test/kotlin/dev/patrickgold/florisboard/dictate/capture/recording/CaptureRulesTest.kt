@@ -13,6 +13,7 @@ package dev.patrickgold.florisboard.dictate.capture.recording
 import dev.patrickgold.florisboard.dictate.capture.recording.CaptureRules.FieldCheck
 import dev.patrickgold.florisboard.dictate.capture.recording.CaptureRules.KeyboardStart
 import dev.patrickgold.florisboard.dictate.capture.recording.CaptureRules.RecorderClient
+import dev.patrickgold.florisboard.dictate.capture.recording.CaptureRules.SetupNeed
 import dev.patrickgold.florisboard.dictate.capture.recording.CaptureRules.StartCheck
 import dev.patrickgold.florisboard.dictate.capture.recording.CaptureRules.StopRoute
 import dev.patrickgold.florisboard.dictate.capture.recording.CaptureRules.TrampolineAction
@@ -57,6 +58,37 @@ class CaptureRulesTest {
     @Test
     fun `another dictation owning the microphone makes the start busy`() {
         assertEquals(TrampolineAction.BUSY, CaptureRules.onTrampoline(CaptureState.Idle, now, dictationCanStart = false))
+    }
+
+    @Test
+    fun `a note start needs the microphone and a saved folder`() {
+        assertEquals(emptySet<SetupNeed>(), CaptureRules.setupNeeds(CaptureMode.NOTE, hasMicrophone = true, folderChosen = true))
+        assertEquals(setOf(SetupNeed.MICROPHONE), CaptureRules.setupNeeds(CaptureMode.NOTE, hasMicrophone = false, folderChosen = true))
+        assertEquals(setOf(SetupNeed.FOLDER), CaptureRules.setupNeeds(CaptureMode.NOTE, hasMicrophone = true, folderChosen = false))
+        assertEquals(
+            setOf(SetupNeed.MICROPHONE, SetupNeed.FOLDER),
+            CaptureRules.setupNeeds(CaptureMode.NOTE, hasMicrophone = false, folderChosen = false),
+        )
+    }
+
+    @Test
+    fun `the keyboard's field start keeps slice 2's behaviour and needs no setup`() {
+        assertEquals(emptySet<SetupNeed>(), CaptureRules.setupNeeds(CaptureMode.FIELD, hasMicrophone = false, folderChosen = false))
+    }
+
+    @Test
+    fun `a start that needs setup opens setup instead of the service`() {
+        val needs = setOf(SetupNeed.FOLDER)
+        assertEquals(TrampolineAction.SETUP, CaptureRules.onTrampoline(CaptureState.Idle, now, dictationCanStart = true, setup = needs))
+        assertEquals(TrampolineAction.SETUP, CaptureRules.onTrampoline(staleStart, now, dictationCanStart = true, setup = needs))
+    }
+
+    @Test
+    fun `a running recording is stopped and saved whatever setup says`() {
+        val needs = setOf(SetupNeed.MICROPHONE, SetupNeed.FOLDER)
+        assertEquals(TrampolineAction.STOP, CaptureRules.onTrampoline(recording, now, dictationCanStart = false, setup = needs))
+        assertEquals(TrampolineAction.IGNORE, CaptureRules.onTrampoline(starting, now, dictationCanStart = true, setup = needs))
+        assertEquals(TrampolineAction.BUSY, CaptureRules.onTrampoline(CaptureState.Idle, now, dictationCanStart = false, setup = needs))
     }
 
     @Test

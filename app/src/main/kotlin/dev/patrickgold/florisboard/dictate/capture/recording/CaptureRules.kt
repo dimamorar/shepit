@@ -157,17 +157,59 @@ object CaptureRules {
 
         /** Another dictation (the floating button, voice input, a push-to-talk hold) owns the microphone. */
         BUSY,
+
+        /**
+         * A start that cannot work yet ([setupNeeds]): the service is not started; the trampoline asks to unlock
+         * and opens the Voice notes section, where the missing piece is set up.
+         */
+        SETUP,
+    }
+
+    /** What a "save to file" start needs before it can record. */
+    enum class SetupNeed {
+        /** The `RECORD_AUDIO` permission. */
+        MICROPHONE,
+
+        /** A notes folder was never chosen, or was reset. */
+        FOLDER,
+    }
+
+    /**
+     * What a start in [mode] still needs. Only [CaptureMode.NOTE] (the tile, the widget, the home screen) is
+     * checked: the keyboard's [CaptureMode.FIELD] start keeps slice 2's behaviour, a short notice without the
+     * microphone and no folder needed to record.
+     *
+     * [folderChosen] is whether a folder is saved at all, not whether it is reachable now. No folder saved is
+     * setup: a note has nowhere to go and only the user can name a place. A folder that is saved but cannot be
+     * reached (its permission revoked, the folder deleted, the storage unmounted) does not block a start: the
+     * recording is transcribed and waits in the queue as `PENDING_WRITE`, and the "folder unavailable"
+     * notification leads to the folder setting (spec, edge case 5). A tap must never lose a thought because
+     * of a folder problem that can be fixed afterwards.
+     */
+    fun setupNeeds(mode: CaptureMode, hasMicrophone: Boolean, folderChosen: Boolean): Set<SetupNeed> {
+        if (mode != CaptureMode.NOTE) return emptySet()
+        return buildSet {
+            if (!hasMicrophone) add(SetupNeed.MICROPHONE)
+            if (!folderChosen) add(SetupNeed.FOLDER)
+        }
     }
 
     /**
      * [dictationCanStart] is upstream's `DictateController.canStartRecording()`: false while any dictation
-     * records, starts, transcribes or rewords.
+     * records, starts, transcribes or rewords. [setup] is [setupNeeds] for the request: a start that needs
+     * setup becomes [TrampolineAction.SETUP]; a stop never does, so a running recording is always saved.
      */
-    fun onTrampoline(state: CaptureState, nowMs: Long, dictationCanStart: Boolean): TrampolineAction = when {
+    fun onTrampoline(
+        state: CaptureState,
+        nowMs: Long,
+        dictationCanStart: Boolean,
+        setup: Set<SetupNeed> = emptySet(),
+    ): TrampolineAction = when {
         state is CaptureState.Recording -> TrampolineAction.STOP
         isActive(state, nowMs) -> TrampolineAction.IGNORE
-        dictationCanStart -> TrampolineAction.START
-        else -> TrampolineAction.BUSY
+        !dictationCanStart -> TrampolineAction.BUSY
+        setup.isNotEmpty() -> TrampolineAction.SETUP
+        else -> TrampolineAction.START
     }
 
     /** What a tap on the keyboard's record button does when upstream would start a recording. */

@@ -51,7 +51,7 @@ Built from the mockup's section 03 (Beads task `shepit-cf8.6`), in `dictate/capt
 - **"Change".** Opens a small menu with "Choose another folder" and "Reset folder". Resetting asks nothing: it is undone by choosing the folder again, and queued notes stay queued.
 - **Folder path.** The last two folders of the path, after "… / " when the path is deeper ("… / Obsidian / Inbox"). A volume root reads "Internal storage" or "Memory card"; a folder from another provider shows its display name.
 - **Writable.** Checked without writing, from the folder's own flags, whenever the section comes back: no grant, no answer, or no permission to add files each has its own line and an amber plaque. While the folder is writable, "Test write" decides the line; a later check that finds the folder changed clears the test, and a folder that cannot take notes always shows as such. A failed test's error is shown verbatim in the monospaced box. Until the first check is done the card reads "Checking…" and its buttons wait.
-- **Launch card.** The background-recording row (`shepit-cf8.2`) and the battery row; the tile and widget rows arrive with their features. Battery unrestricted: a green "OK" chip; restricted: an amber plaque and a "Settings" button to the system list of battery-optimised apps.
+- **Launch card.** The background-recording row (`shepit-cf8.2`), the tile row (`shepit-cf8.3`) and the battery row; the widget row arrives with its feature. Battery unrestricted: a green "OK" chip; restricted: an amber plaque and a "Settings" button to the system list of battery-optimised apps.
 - **Queue card.** The count, or "Queue is empty"; under it the time of the last note, or "Needs your attention" when an item waits for the user. The plaque follows the most urgent item: amber, then soft ember while transcribing, then neutral.
 - **Queue screen.** Only items that are not notes yet, newest first. The mockup's duration ("· 0:36") is left out: the queue does not store it. The mockup's "attempt 3 in 4 min" becomes "attempts: 3": WorkManager does not say when the next retry runs. "Waiting for network" is shown when the phone has no validated connection. The error box lists each item's last error with its time in the mockup's short form: the time alone for today, "yesterday 22:10", or the date and time. "Retry now" and "Share" show only while something waits.
 - **Share.** One share for the whole queue: the transcripts that are in, oldest first and separated by a blank line, and the audio of the recordings that have no text yet. Recordings whose audio is gone are left out, and "Share" shows only while something is left to send. Text over 32 000 characters goes as a `.txt` file instead of inline, to stay well under the Binder limit; a share the system refuses shows a toast.
@@ -77,6 +77,19 @@ Built from the mockup's section 02 (Beads task `shepit-cf8.7`), in `dictate/capt
 - **Entry rows.** Voice notes: the folder and the queue ("Obsidian / Inbox · queue is empty", "… · 2 in the queue"), or "No folder chosen". Keyboard: "On" opens upstream's keyboard settings; "On, but not the current keyboard" opens the system's keyboard picker; "Off" opens the system list of keyboards. Provider: the transcription provider and model, as upstream's providers row names them; it opens upstream's provider settings.
 - **Settings.** The gear opens upstream's settings home. That screen has no back arrow of its own (upstream hides it on its start screen); the system back returns to the home screen.
 - **Wordmark.** The mark in ink, its recording variant while a recording runs, as in the mockup.
+
+### Quick Settings tile
+
+Built from the mockup's section 06 (Beads task `shepit-cf8.3`), in `dictate/capture/tile/`. `CaptureTileModel.map` is the one mapping from the shared status to the tile. Choices the mockup does not settle, made by the agent:
+
+- **Label and icon.** The label is the app's name, one string with the launcher's (`floris_app_name`), so a debug or beta build's tile carries that build's name. The icon is `shepit_mark_mono`, and `shepit_mark_recording_mono` (the uneven bars) while recording.
+- **Recording time.** "Recording" for the first minute, as in 07 · 3, then "Recording · 1 min", in whole minutes, rounded down. The tile is redrawn once a minute while the shade is open, never per second.
+- **Paused.** A recording paused from the keyboard stays active and reads "Paused", then "Paused · 3 min".
+- **"Folder needed".** Shown when no folder is saved, and when transcripts wait for a saved folder that cannot be reached. Only the first sends a tap to setup. With a folder saved but unreachable a tap still records, and the note waits in the queue (spec, edge case 5); the mockup's caption has the tap go to the folder settings, but losing a thought to a folder problem that can be fixed later is worse.
+- **"Microphone needed".** A seventh subtitle, not in the mockup: no microphone permission. The tile stays tappable, and a tap goes to setup like a missing folder.
+- **Unavailable.** "Microphone busy" during a call (the audio mode is a call mode) or while a dictation the capture service does not own is under way (the keyboard's own, or the floating button's): recording, or still being transcribed or reworded. A tap could not record then; the check is the one the trampoline makes.
+- **Setup from the tile.** A short toast names what is missing ("Choose a folder for voice notes", or the microphone), then the phone asks to unlock and the Voice notes section opens. Cancelling the unlock leaves nothing behind.
+- **The launch-card row.** "Tile in the shade" with the mockup's `panel-top` icon and "Start from the lock screen". "Add" opens the system dialog (Android 13 and later); "Added" is the green chip, shown once the system has reported the tile added or listening, because Android has no query for it. Before Android 13 the subtitle says how to add the tile by hand and there is no button. Without the microphone permission the row turns amber, says so, and its ink button "Allow" asks for it, as upstream's setup does.
 
 ## References
 
@@ -131,6 +144,9 @@ Consequences:
 - A tile is not meant for per-second updates. The tile subtitle shows the elapsed time coarsely; the notification carries the exact timer.
 
 ## Not yet checked
+
+- How the tile's subtitle and the two marks look in the Pixel 9's shade, light and dark, and whether the shade on the lock screen shows the subtitle at all.
+- Whether a tap on the tile on a locked Pixel 9 starts the recording without asking to unlock (spec, scenario 2). It is built for that (`showWhenLocked` trampoline, no `unlockAndRun`), not yet seen.
 
 - Whether the recording notification can be an Android 16 "Live Update" with a status-bar chip. It was not verified that a recording qualifies or what permission it needs.
 - How the widget appears in the Pixel lock-screen widget panel, and whether it needs a declaration to be offered there.

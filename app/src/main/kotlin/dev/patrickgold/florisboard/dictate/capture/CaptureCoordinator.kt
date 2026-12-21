@@ -249,22 +249,38 @@ object CaptureCoordinator {
 
     // --- The trampoline and the service --------------------------------------------------------------
 
+    /** What the trampoline does after [onTrampoline]. */
+    internal sealed interface TrampolineOutcome {
+        /** A start is on its way: stay in front until [foregroundStart] is decided. */
+        data object Wait : TrampolineOutcome
+
+        /** Handled (stopped, refused, ignored): finish now. */
+        data object Done : TrampolineOutcome
+
+        /** The start needs [needs] first: ask to unlock and open the Voice notes section. */
+        data class Setup(val needs: Set<CaptureRules.SetupNeed>) : TrampolineOutcome
+    }
+
     /**
-     * What the trampoline does with [mode]; see [CaptureRules.onTrampoline]. Without the microphone
-     * permission a start ends in a short notice; asking for it is the first run's job.
-     *
-     * Returns true when a start is on its way: the trampoline then stays in front until [foregroundStart]
-     * is decided.
+     * What the trampoline does with [mode]; see [CaptureRules.onTrampoline] and [CaptureRules.setupNeeds].
+     * A [CaptureMode.FIELD] start without the microphone permission ends in a short notice, as before; a
+     * [CaptureMode.NOTE] start without it, or without a notes folder, is sent to setup instead.
      */
-    internal fun onTrampoline(context: Context, mode: CaptureMode, hasMicrophone: Boolean): Boolean {
+    internal fun onTrampoline(
+        context: Context,
+        mode: CaptureMode,
+        hasMicrophone: Boolean,
+        folderChosen: Boolean,
+    ): TrampolineOutcome {
         // Whatever happens now, the keyboard's tap that opened the trampoline has been handled.
         keyboardLaunch.handled()
-        val action = CaptureRules.onTrampoline(_state.value, now(), DictateController.canStartRecording())
+        val setup = CaptureRules.setupNeeds(mode, hasMicrophone, folderChosen)
+        val action = CaptureRules.onTrampoline(_state.value, now(), DictateController.canStartRecording(), setup)
         when (action) {
             CaptureRules.TrampolineAction.START -> {
                 if (!hasMicrophone) {
                     toast(context, R.string.shepit_capture_notice_no_microphone)
-                    return false
+                    return TrampolineOutcome.Done
                 }
                 recorderOpened = false
                 recorderSessionId = 0
@@ -273,15 +289,16 @@ object CaptureCoordinator {
                 if (!VoiceNoteCaptureService.start(context, mode)) {
                     end(context.applicationContext)
                     toast(context, R.string.shepit_capture_notice_cannot_start)
-                    return false
+                    return TrampolineOutcome.Done
                 }
-                return true
+                return TrampolineOutcome.Wait
             }
+            CaptureRules.TrampolineAction.SETUP -> return TrampolineOutcome.Setup(setup)
             CaptureRules.TrampolineAction.STOP -> stop(context)
             CaptureRules.TrampolineAction.IGNORE -> Unit
             CaptureRules.TrampolineAction.BUSY -> toast(context, R.string.shepit_capture_notice_busy)
         }
-        return false
+        return TrampolineOutcome.Done
     }
 
     /** The service is in the foreground with the microphone type. */

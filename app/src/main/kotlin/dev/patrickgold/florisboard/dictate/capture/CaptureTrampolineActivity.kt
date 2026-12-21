@@ -12,6 +12,7 @@ package dev.patrickgold.florisboard.dictate.capture
 
 import android.Manifest
 import android.app.Activity
+import android.app.KeyguardManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -19,7 +20,9 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.core.content.ContextCompat
+import dev.patrickgold.florisboard.R
 import dev.patrickgold.florisboard.dictate.capture.recording.CaptureMode
 import dev.patrickgold.florisboard.dictate.capture.recording.CaptureRules
 import kotlinx.coroutines.CoroutineScope
@@ -45,8 +48,10 @@ import kotlinx.coroutines.withTimeoutOrNull
  * refused one ends with a short notice.
  *
  * Opened with nothing recording, it starts the service in the mode it was given; opened while the service
- * records, it stops and saves the recording (spec, edge case 2). The keyboard opens it today; the tile, the
- * widget and the home screen open it through [pendingIntent].
+ * records, it stops and saves the recording (spec, edge case 2). A [CaptureMode.NOTE] start without the
+ * microphone permission or a notes folder starts nothing: it asks to unlock and opens the Voice notes section
+ * ([CaptureRules.setupNeeds]). The keyboard opens it with [intent]; the tile, the widget and the home screen
+ * through [pendingIntent].
  */
 class CaptureTrampolineActivity : Activity() {
 
@@ -57,25 +62,61 @@ class CaptureTrampolineActivity : Activity() {
         showOverLockScreen()
         // A re-created instance is the same request: it only waits for the start the first one asked for,
         // which has already been decided if nothing is pending.
-        val waitForService = if (savedInstanceState == null) {
+        val outcome = if (savedInstanceState == null) {
             val mode = runCatching { CaptureMode.valueOf(intent?.getStringExtra(EXTRA_MODE) ?: "") }
                 .getOrDefault(CaptureMode.FIELD)
             val hasMicrophone = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
                 PackageManager.PERMISSION_GRANTED
-            CaptureCoordinator.onTrampoline(this, mode, hasMicrophone)
+            // Saved at all, not reachable now: see CaptureRules.setupNeeds. One read of a small preferences file.
+            val folderChosen = VoiceNotes.settings(this).notesFolder != null
+            CaptureCoordinator.onTrampoline(this, mode, hasMicrophone, folderChosen)
         } else {
-            true
+            CaptureCoordinator.TrampolineOutcome.Wait
         }
-        if (!waitForService) {
-            close()
+        when (outcome) {
+            CaptureCoordinator.TrampolineOutcome.Done -> close()
+            is CaptureCoordinator.TrampolineOutcome.Setup -> openSetup(outcome.needs)
+            CaptureCoordinator.TrampolineOutcome.Wait -> scope.launch {
+                withTimeoutOrNull(CaptureRules.TRAMPOLINE_WAIT_MS) {
+                    CaptureCoordinator.foregroundStart.first { CaptureRules.trampolineMayFinish(it) }
+                }
+                close()
+            }
+        }
+    }
+
+    /**
+     * A start that needs setup (spec, Module B): says what is missing, asks to unlock if the phone is locked,
+     * and opens the Voice notes section, where the folder is chosen and the microphone allowed. Cancelling the
+     * unlock just closes; nothing was started.
+     */
+    private fun openSetup(needs: Set<CaptureRules.SetupNeed>) {
+        val notice = if (CaptureRules.SetupNeed.FOLDER in needs) {
+            R.string.shepit_tile_setup_folder
+        } else {
+            R.string.shepit_tile_setup_microphone
+        }
+        Toast.makeText(applicationContext, notice, Toast.LENGTH_SHORT).show()
+        val keyguard = getSystemService(KeyguardManager::class.java)
+        if (keyguard == null || !keyguard.isKeyguardLocked) {
+            openSettings()
             return
         }
-        scope.launch {
-            withTimeoutOrNull(CaptureRules.TRAMPOLINE_WAIT_MS) {
-                CaptureCoordinator.foregroundStart.first { CaptureRules.trampolineMayFinish(it) }
-            }
-            close()
-        }
+        keyguard.requestDismissKeyguard(
+            this,
+            object : KeyguardManager.KeyguardDismissCallback() {
+                override fun onDismissSucceeded() = openSettings()
+
+                override fun onDismissCancelled() = close()
+
+                override fun onDismissError() = close()
+            },
+        )
+    }
+
+    private fun openSettings() {
+        runCatching { startActivity(CaptureLinks.folderSettings(this)) }
+        close()
     }
 
     override fun onDestroy() {
