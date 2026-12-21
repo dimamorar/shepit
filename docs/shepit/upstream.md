@@ -49,8 +49,14 @@ In the app: code under `app/src/main/kotlin/dev/patrickgold/florisboard/dictate/
 
 Add a row for each upstream file a PR edits: the file, the hook, and how to re-apply it after a conflict.
 
-| File | Hook | After a conflict |
+| File | Hook | Re-apply after a conflict |
 |---|---|---|
+| `app/build.gradle.kts` | `applicationId = "dev.morar.shepit"` (owner, 2026-12-20). | Take upstream's file, set `applicationId` in `defaultConfig` back to `dev.morar.shepit`. |
+| `app/src/main/res/values*/strings.xml` | `app_name` is `Shepit` in the default file and in every locale that overrides it. | Take upstream's file, set `app_name` back to `Shepit`. Grep for `name="app_name"` to catch a new locale. |
+| `app/src/main/res/values/strings_dont_translate.xml` | `app_name_full` is `Shepit`, and its comment says so. | Take upstream's file, set `app_name_full` back to `Shepit`. |
+| `app/src/debug/res/values/strings.xml`, `app/src/beta/res/values/strings.xml` | `floris_app_name` is `Shepit Debug` / `Shepit Beta`. | Take upstream's file, put `Shepit` back in place of `Dictate`. |
+| `app/src/main/kotlin/dev/patrickgold/florisboard/app/settings/advanced/RestoreScreen.kt` | `Restore.PACKAGE_NAME = "dev.morar.shepit"`, so Shepit's own backups restore without the third-party warning. | Take upstream's file, set the constant back to `dev.morar.shepit`. |
+| `app/src/androidTest/kotlin/dev/patrickgold/florisboard/ExampleInstrumentedTest.kt` | Expects package `dev.morar.shepit`. | Take upstream's file, put `dev.morar.shepit` back in the assertion. |
 | `app/src/main/kotlin/dev/patrickgold/florisboard/app/apptheme/Theme.kt` | `FlorisAppTheme` ends in `ShepitSettingsTheme(theme = theme, upstreamColorScheme = colors, content = content)` instead of `MaterialTheme(...)`, plus its import. The settings app takes Shepit's palette and type. | Take upstream's file, then replace its closing `MaterialTheme(...)` call with the Shepit call again. |
 | `app/src/main/res/mipmap-anydpi-v26/app_icon.xml`, `app_icon_round.xml` | The three layers point at `@color/shepit_launcher_background`, `@drawable/shepit_launcher_foreground`, `@drawable/shepit_launcher_monochrome`. | Take ours. |
 | `app/src/main/res/values/themes.xml` | `FlorisAppTheme.Splash`: background `@color/shepit_paper`, icon background `@color/shepit_launcher_background`, icon `@drawable/shepit_launcher_foreground`. `FlorisAppTheme`: window and colour background `@color/shepit_paper`. | Take upstream's file, then point those five items at the Shepit resources again. |
