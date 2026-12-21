@@ -39,6 +39,22 @@ The theme, type, mark and icons live in one package, `dictate/capture/ui/theme/`
 - **Launcher icon.** It replaces upstream's in every build type, the debug build included, and the splash screen shows it on paper.
 - **Splash.** The splash and the window background follow the system's night mode, not the app's theme preference, because they are drawn before the preference is read. With the two set differently the first frame has the other paper colour.
 
+### Voice notes section
+
+Built from the mockup's section 03 (Beads task `shepit-cf8.6`), in `dictate/capture/ui/notes/`. Choices the mockup does not settle, made by the agent:
+
+- **Entry.** Until the home screen exists, the section opens from the top row of upstream's dictation settings ("Voice notes"). Its own screens have the mockup's back arrow on paper and no app bar title; the headline is in the body.
+- **"Change".** Opens a small menu with "Choose another folder" and "Reset folder". Resetting asks nothing: it is undone by choosing the folder again, and queued notes stay queued.
+- **Folder path.** The last two folders of the path, after "… / " when the path is deeper ("… / Obsidian / Inbox"). A volume root reads "Internal storage" or "Memory card"; a folder from another provider shows its display name.
+- **Writable.** Checked without writing, from the folder's own flags, whenever the section comes back: no grant, no answer, or no permission to add files each has its own line and an amber plaque. While the folder is writable, "Test write" decides the line; a later check that finds the folder changed clears the test, and a folder that cannot take notes always shows as such. A failed test's error is shown verbatim in the monospaced box. Until the first check is done the card reads "Checking…" and its buttons wait.
+- **Launch card.** Only the battery row for now; the background-recording, tile and widget rows arrive with their features. Battery unrestricted: a green "OK" chip; restricted: an amber plaque and a "Settings" button to the system list of battery-optimised apps.
+- **Queue card.** The count, or "Queue is empty"; under it the time of the last note, or "Needs your attention" when an item waits for the user. The plaque follows the most urgent item: amber, then soft ember while transcribing, then neutral.
+- **Queue screen.** Only items that are not notes yet, newest first. The mockup's duration ("· 0:36") is left out: the queue does not store it. The mockup's "attempt 3 in 4 min" becomes "attempts: 3": WorkManager does not say when the next retry runs. "Waiting for network" is shown when the phone has no validated connection. The error box lists each item's last error with its time in the mockup's short form: the time alone for today, "yesterday 22:10", or the date and time. "Retry now" and "Share" show only while something waits.
+- **Share.** One share for the whole queue: the transcripts that are in, oldest first and separated by a blank line, and the audio of the recordings that have no text yet. Recordings whose audio is gone are left out, and "Share" shows only while something is left to send. Text over 32 000 characters goes as a `.txt` file instead of inline, to stay well under the Binder limit; a share the system refuses shows a toast.
+- **Buttons.** The pill buttons keep the mockup's 36 and 44 dp; their tap area is 48 dp tall, reaching past the pill without moving the layout.
+
+The mockup's "Text processing" row (03 · 1) is not built. It appears together with its feature, like the launch rows of the other slices: what rewording applies to notes, and what the queue does when rewording fails, is the owner's decision (Beads `shepit-0z9`).
+
 ## References
 
 Studied from their Google Play listings on 2026-12-20. The owner named Wispr Flow and Typeless. The third name was heard as "Aurora"; no voice product of that name was found, so Aqua Voice was taken as the closest match in sound and in standing. The owner has not confirmed that substitution; it does not affect what is built.

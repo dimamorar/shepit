@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.automirrored.filled.KeyboardReturn
 import androidx.compose.material.icons.automirrored.filled.ShortText
 import androidx.compose.material.icons.filled.AudioFile
+import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Key
@@ -91,6 +92,7 @@ import dev.patrickgold.florisboard.app.FlorisPreferenceStore
 import dev.patrickgold.florisboard.app.LocalNavController
 import dev.patrickgold.florisboard.app.Routes
 import dev.patrickgold.florisboard.dictate.DictateLanguages
+import dev.patrickgold.florisboard.dictate.capture.ui.notes.VoiceNotesRoutes
 import dev.patrickgold.florisboard.dictate.DictateLegacyLayout
 import dev.patrickgold.florisboard.dictate.DictateRecordingAnimation
 import dev.patrickgold.florisboard.dictate.audio.AudioSpeedUp
@@ -138,6 +140,13 @@ fun DictateScreen() = FlorisScreen {
             providerDisplayName(rewordingProviderId, accounts)
         }
 
+        // Shepit: the voice-notes section, until Shepit's home screen exists.
+        Preference(
+            icon = Icons.Default.EditNote,
+            title = stringRes(R.string.shepit_voice_notes_title),
+            summary = stringRes(R.string.shepit_voice_notes_entry_summary),
+            onClick = { navController.navigate(VoiceNotesRoutes.Section) },
+        )
         Preference(
             icon = Icons.Default.Insights,
             modifier = Modifier.settingsSearchAnchor("dictate__stats_title"),

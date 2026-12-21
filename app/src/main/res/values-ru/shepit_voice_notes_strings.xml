@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shepit: the voice-notes section and its queue screen. Wording after the approved mockup
+     (mockups/ui/index.html, section 03). -->
+<resources>
+    <string name="shepit_voice_notes_title">Голосовые заметки</string>
+    <string name="shepit_voice_notes_entry_summary">Папка для заметок, запуск записи, очередь</string>
+    <string name="shepit_notes_back">Назад</string>
+
+    <string name="shepit_notes_empty_title">Выбери папку для заметок</string>
+    <string name="shepit_notes_empty_title_italic">заметок</string>
+    <string name="shepit_notes_empty_body">Обычно это папка внутри хранилища Obsidian. Shepit только добавляет новые файлы и никогда не меняет существующие.</string>
+    <string name="shepit_notes_choose_folder">Выбрать папку</string>
+    <string name="shepit_notes_choose_failed">Shepit не может сохранить доступ к этой папке. Выбери другую.</string>
+
+    <string name="shepit_notes_folder_internal_storage">Внутренняя память</string>
+    <string name="shepit_notes_folder_other_storage">Карта памяти</string>
+    <string name="shepit_notes_folder_writable">Доступна для записи</string>
+    <string name="shepit_notes_folder_testing">Проверяю…</string>
+    <string name="shepit_notes_folder_test_passed">Проверка прошла, запись работает</string>
+    <string name="shepit_notes_folder_test_failed">Проверка записи не прошла</string>
+    <string name="shepit_notes_folder_no_permission">Нет доступа. Выбери папку заново</string>
+    <string name="shepit_notes_folder_unreachable">Недоступна. Перемещена или удалена?</string>
+    <string name="shepit_notes_folder_read_only">Только для чтения: заметки не добавить</string>
+    <string name="shepit_notes_test_write">Проверить запись</string>
+    <string name="shepit_notes_change">Сменить</string>
+    <string name="shepit_notes_change_pick">Выбрать другую папку</string>
+    <string name="shepit_notes_change_reset">Сбросить папку</string>
+
+    <string name="shepit_notes_battery_title">Батарея</string>
+    <string name="shepit_notes_battery_unrestricted">Фоновая работа без ограничений</string>
+    <string name="shepit_notes_battery_restricted">Android может придерживать заметки в фоне</string>
+    <string name="shepit_notes_battery_ok">Ок</string>
+    <string name="shepit_notes_battery_open">Настроить</string>
+
+    <string name="shepit_notes_queue_empty">Очередь пуста</string>
+    <string name="shepit_notes_queue_empty_italic">пуста</string>
+    <plurals name="shepit_notes_queue_waiting">
+        <item quantity="one">{count} запись ждёт</item>
+        <item quantity="few">{count} записи ждут</item>
+        <item quantity="many">{count} записей ждут</item>
+        <item quantity="other">{count} записи ждут</item>
+    </plurals>
+    <plurals name="shepit_notes_queue_waiting_italic">
+        <item quantity="one">ждёт</item>
+        <item quantity="few">ждут</item>
+        <item quantity="many">ждут</item>
+        <item quantity="other">ждут</item>
+    </plurals>
+    <string name="shepit_notes_queue_needs_you">Нужно твоё внимание</string>
+    <string name="shepit_notes_last_note_today">Последняя заметка сегодня в {time}</string>
+    <string name="shepit_notes_last_note_yesterday">Последняя заметка вчера в {time}</string>
+    <string name="shepit_notes_last_note_on">Последняя заметка {date} в {time}</string>
+    <string name="shepit_notes_no_notes_yet">Заметок пока нет</string>
+    <string name="shepit_notes_queue_eyebrow">Очередь</string>
+    <string name="shepit_notes_queue_sub">Аудио удаляется только после того, как заметка записана в файл.</string>
+    <string name="shepit_notes_retry_now">Повторить сейчас</string>
+    <string name="shepit_notes_share">Поделиться</string>
+    <string name="shepit_notes_share_failed">Не удалось поделиться очередью</string>
+
+    <string name="shepit_notes_today">Сегодня, {time}</string>
+    <string name="shepit_notes_yesterday">Вчера, {time}</string>
+    <string name="shepit_notes_on_date">{date}, {time}</string>
+    <string name="shepit_notes_compact_yesterday">вчера {time}</string>
+    <string name="shepit_notes_compact_on_date">{date} {time}</string>
+
+    <string name="shepit_notes_status_queued">В очереди</string>
+    <string name="shepit_notes_status_waiting_network">Ждёт сети</string>
+    <string name="shepit_notes_status_retry_pending">Будет повтор</string>
+    <string name="shepit_notes_status_transcribing">Расшифровка</string>
+    <string name="shepit_notes_status_writing">Текст готов, пишу заметку</string>
+    <string name="shepit_notes_status_waiting_folder">Текст готов, ждёт папку</string>
+    <string name="shepit_notes_status_audio_missing">Запись потерялась</string>
+    <string name="shepit_notes_status_refused">Провайдер отклонил запрос</string>
+    <string name="shepit_notes_status_saved">Сохранено</string>
+    <string name="shepit_notes_status_with_attempts">{status} · попыток: {count}</string>
+</resources>

@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shepit: the voice-notes section and its queue screen (dictate/capture/ui/notes). Placeholders in braces
+     are filled by stringRes(); keep them in every translation. -->
+<resources>
+    <string name="shepit_voice_notes_title">Voice notes</string>
+    <string name="shepit_voice_notes_entry_summary">Notes folder, how a recording starts, the queue</string>
+    <string name="shepit_notes_back">Back</string>
+
+    <!-- No folder chosen yet -->
+    <string name="shepit_notes_empty_title">Choose a folder for notes</string>
+    <!-- The word of shepit_notes_empty_title set in italics; leave it empty if the translation has no such word. -->
+    <string name="shepit_notes_empty_title_italic">notes</string>
+    <string name="shepit_notes_empty_body">Usually a folder inside your Obsidian vault. Shepit only adds new files and never changes the ones already there.</string>
+    <string name="shepit_notes_choose_folder">Choose folder</string>
+    <string name="shepit_notes_choose_failed">Shepit cannot keep access to this folder. Choose another one.</string>
+
+    <!-- Folder card -->
+    <string name="shepit_notes_folder_internal_storage">Internal storage</string>
+    <string name="shepit_notes_folder_other_storage">Memory card</string>
+    <string name="shepit_notes_folder_writable">Writable</string>
+    <string name="shepit_notes_folder_testing">Checking…</string>
+    <string name="shepit_notes_folder_test_passed">Test write succeeded</string>
+    <string name="shepit_notes_folder_test_failed">Test write failed</string>
+    <string name="shepit_notes_folder_no_permission">No access. Choose the folder again</string>
+    <string name="shepit_notes_folder_unreachable">Cannot be reached. Moved or deleted?</string>
+    <string name="shepit_notes_folder_read_only">Read-only: notes cannot be added</string>
+    <string name="shepit_notes_test_write">Test write</string>
+    <string name="shepit_notes_change">Change</string>
+    <string name="shepit_notes_change_pick">Choose another folder</string>
+    <string name="shepit_notes_change_reset">Reset folder</string>
+
+    <!-- Launch card -->
+    <string name="shepit_notes_battery_title">Battery</string>
+    <string name="shepit_notes_battery_unrestricted">Background work without restrictions</string>
+    <string name="shepit_notes_battery_restricted">Android may hold back notes in the background</string>
+    <string name="shepit_notes_battery_ok">OK</string>
+    <string name="shepit_notes_battery_open">Settings</string>
+
+    <!-- Queue card and queue screen -->
+    <string name="shepit_notes_queue_empty">Queue is empty</string>
+    <!-- The word of shepit_notes_queue_empty set in italics on the queue screen. -->
+    <string name="shepit_notes_queue_empty_italic">empty</string>
+    <plurals name="shepit_notes_queue_waiting">
+        <item quantity="one">{count} recording waiting</item>
+        <item quantity="other">{count} recordings waiting</item>
+    </plurals>
+    <!-- The word of shepit_notes_queue_waiting set in italics on the queue screen. -->
+    <plurals name="shepit_notes_queue_waiting_italic">
+        <item quantity="one">waiting</item>
+        <item quantity="other">waiting</item>
+    </plurals>
+    <string name="shepit_notes_queue_needs_you">Needs your attention</string>
+    <string name="shepit_notes_last_note_today">Last note today at {time}</string>
+    <string name="shepit_notes_last_note_yesterday">Last note yesterday at {time}</string>
+    <string name="shepit_notes_last_note_on">Last note on {date} at {time}</string>
+    <string name="shepit_notes_no_notes_yet">No notes yet</string>
+    <string name="shepit_notes_queue_eyebrow">Queue</string>
+    <string name="shepit_notes_queue_sub">Audio is deleted only after its note is written to a file.</string>
+    <string name="shepit_notes_retry_now">Retry now</string>
+    <string name="shepit_notes_share">Share</string>
+    <string name="shepit_notes_share_failed">The queue could not be shared</string>
+
+    <!-- When a recording was made -->
+    <string name="shepit_notes_today">Today, {time}</string>
+    <string name="shepit_notes_yesterday">Yesterday, {time}</string>
+    <string name="shepit_notes_on_date">{date}, {time}</string>
+    <!-- The error box on the queue screen says when in short: the time alone for today. -->
+    <string name="shepit_notes_compact_yesterday">yesterday {time}</string>
+    <string name="shepit_notes_compact_on_date">{date} {time}</string>
+
+    <!-- The state of one queued recording -->
+    <string name="shepit_notes_status_queued">In the queue</string>
+    <string name="shepit_notes_status_waiting_network">Waiting for network</string>
+    <string name="shepit_notes_status_retry_pending">Will try again</string>
+    <string name="shepit_notes_status_transcribing">Transcribing</string>
+    <string name="shepit_notes_status_writing">Text ready, writing the note</string>
+    <string name="shepit_notes_status_waiting_folder">Text ready, waiting for the folder</string>
+    <string name="shepit_notes_status_audio_missing">The recording is missing</string>
+    <string name="shepit_notes_status_refused">The provider refused the recording</string>
+    <string name="shepit_notes_status_saved">Saved</string>
+    <string name="shepit_notes_status_with_attempts">{status} · attempts: {count}</string>
+</resources>
