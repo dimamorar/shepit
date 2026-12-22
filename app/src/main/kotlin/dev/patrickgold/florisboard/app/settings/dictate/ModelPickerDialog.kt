@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -41,15 +40,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.patrickgold.florisboard.R
 import dev.patrickgold.florisboard.app.FlorisPreferenceStore
+import dev.patrickgold.florisboard.dictate.capture.ui.provider.FullScreenPicker
 import dev.patrickgold.florisboard.dictate.dictateProxyConfig
 import dev.patrickgold.florisboard.dictate.provider.DictateApiException
 import dev.patrickgold.florisboard.dictate.provider.ModelCatalog
 import dev.patrickgold.florisboard.dictate.provider.ModelRole
 import dev.patrickgold.florisboard.dictate.provider.OpenAiCompatibleClient
 import dev.patrickgold.florisboard.dictate.provider.ProviderPreset
-import dev.patrickgold.jetpref.material.ui.JetPrefAlertDialog
 import kotlinx.coroutines.launch
-import org.florisboard.lib.compose.florisDialogScroll
 import org.florisboard.lib.compose.pluralsRes
 import org.florisboard.lib.compose.stringRes
 
@@ -145,13 +143,9 @@ fun ModelPickerDialog(
     }
     val showFreeText = query.isNotBlank() && candidates.none { it.equals(query.trim(), ignoreCase = true) }
 
-    JetPrefAlertDialog(
-        scrollModifier = florisDialogScroll(),
-        title = stringRes(R.string.dictate__model_picker_title),
-        dismissLabel = stringRes(R.string.action__cancel),
-        onDismiss = onDismiss,
-    ) {
-        Column {
+    // Shepit: the whole screen instead of a small dialog, for lists of hundreds of models.
+    FullScreenPicker(title = stringRes(R.string.dictate__model_picker_title), onDismiss = onDismiss) {
+        Column(modifier = Modifier.weight(1f).padding(horizontal = 20.dp)) {
             OutlinedTextField(
                 modifier = Modifier.fillMaxWidth(),
                 value = query,
@@ -186,7 +180,7 @@ fun ModelPickerDialog(
                 }
             }
 
-            LazyColumn(modifier = Modifier.heightIn(max = 280.dp)) {
+            LazyColumn(modifier = Modifier.weight(1f)) {
                 if (showFreeText) {
                     item {
                         ModelRow(
