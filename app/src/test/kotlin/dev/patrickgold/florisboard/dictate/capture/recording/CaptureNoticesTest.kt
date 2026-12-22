@@ -46,7 +46,8 @@ class CaptureNoticesTest {
     fun `transcribing is a bar without actions`() {
         val spec = CaptureNotices.status(ShepitStatus(ShepitState.TRANSCRIBING, transcribingCount = 1), lastRecordingMs = 42_000L)!!
         assertEquals(NoticeKind.TRANSCRIBING, spec.kind)
-        assertEquals(CaptureChannel.PROGRESS, spec.channel)
+        assertEquals(CaptureChannel.RECORDING, spec.channel)
+        assertEquals(CaptureNotices.TRANSCRIBING_TIMEOUT_MS, spec.timeoutMs)
         assertTrue(spec.indeterminateProgress)
         assertTrue(spec.actions.isEmpty())
         assertEquals(42_000L, spec.durationMs)
@@ -71,16 +72,16 @@ class CaptureNoticesTest {
     }
 
     @Test
-    fun `ready, recording and saved have no status notice`() {
+    fun `ready and recording have no status notice, saved has one`() {
         assertNull(CaptureNotices.status(ShepitStatus(ShepitState.READY), null))
         assertNull(CaptureNotices.status(ShepitStatus(ShepitState.RECORDING), null))
-        assertNull(CaptureNotices.status(ShepitStatus(ShepitState.SAVED, savedFileName = "a.md"), null))
+        assertEquals(CaptureNotices.saved("a.md"), CaptureNotices.status(ShepitStatus(ShepitState.SAVED, savedFileName = "a.md"), null))
     }
 
     @Test
     fun `saved and not saved remove themselves`() {
         val saved = CaptureNotices.saved("2026-12-20-144200.md")
-        assertEquals(CaptureChannel.RESULT, saved.channel)
+        assertEquals(CaptureChannel.RECORDING, saved.channel)
         assertEquals(CaptureNotices.RESULT_TIMEOUT_MS, saved.timeoutMs)
         assertEquals("2026-12-20-144200.md", saved.fileName)
         val notSaved = CaptureNotices.notSaved()
@@ -89,9 +90,22 @@ class CaptureNoticesTest {
     }
 
     @Test
-    fun `only the recording notice is ongoing`() {
+    fun `every notice on the card is ongoing on one channel, the others are not`() {
+        val card = listOf(
+            CaptureNotices.recording(ShepitStatus(ShepitState.RECORDING)),
+            CaptureNotices.handedOver(1_000L),
+            CaptureNotices.status(ShepitStatus(ShepitState.TRANSCRIBING, transcribingCount = 1), null)!!,
+            CaptureNotices.saved("a.md"),
+            CaptureNotices.notSaved(),
+        )
+        card.forEach {
+            assertEquals(NoticeSlot.CARD, CaptureNotices.slot(it.kind))
+            assertEquals(CaptureChannel.RECORDING, it.channel)
+            assertTrue(it.ongoing)
+        }
+        // Only the recording may stay for good: the service removes it. The rest cannot be swiped away.
+        card.drop(1).forEach { assertTrue(it.timeoutMs != null) }
         val statuses = listOf(
-            ShepitStatus(ShepitState.TRANSCRIBING, transcribingCount = 1),
             ShepitStatus(ShepitState.WAITING_FOR_NETWORK, waitingForNetworkCount = 1),
             ShepitStatus(ShepitState.FOLDER_UNAVAILABLE, waitingForFolderCount = 1),
         )
@@ -102,12 +116,40 @@ class CaptureNoticesTest {
 
     @Test
     fun `folder unavailable has a slot of its own, apart from the quiet status notices`() {
-        assertEquals(NoticeSlot.STATUS, CaptureNotices.slot(NoticeKind.TRANSCRIBING))
         assertEquals(NoticeSlot.STATUS, CaptureNotices.slot(NoticeKind.WAITING_FOR_NETWORK))
         assertEquals(NoticeSlot.ATTENTION, CaptureNotices.slot(NoticeKind.FOLDER_UNAVAILABLE))
-        assertEquals(NoticeSlot.RESULT, CaptureNotices.slot(NoticeKind.SAVED))
         assertEquals(NoticeSlot.LIMIT, CaptureNotices.slot(NoticeKind.LIMIT_REACHED))
-        assertEquals(NoticeSlot.RECORDING, CaptureNotices.slot(NoticeKind.RECORDING))
+    }
+
+    @Test
+    fun `transcribing turns into saved in place`() {
+        val transcribing = CaptureNotices.status(ShepitStatus(ShepitState.TRANSCRIBING, transcribingCount = 1), null)
+        val saved = CaptureNotices.status(ShepitStatus(ShepitState.SAVED, savedFileName = "a.md"), null)
+        val update = CaptureNotices.statusUpdate(transcribing, saved)!!
+        assertTrue(update.cancel.isEmpty())
+        assertEquals(saved, update.post)
+    }
+
+    @Test
+    fun `a recording handed over while offline clears the card for the waiting notice`() {
+        val network = CaptureNotices.status(ShepitStatus(ShepitState.WAITING_FOR_NETWORK, waitingForNetworkCount = 1), null)
+        assertEquals(setOf(NoticeSlot.CARD), CaptureNotices.statusUpdate(null, network)!!.cancel)
+    }
+
+    @Test
+    fun `not saved comes before every state but a recording`() {
+        val waiting = ShepitStatus(ShepitState.WAITING_FOR_NETWORK, waitingForNetworkCount = 1)
+        assertEquals(CaptureNotices.notSaved(), CaptureNotices.status(waiting, null, notSavedRecently = true))
+        assertEquals(CaptureNotices.notSaved(), CaptureNotices.status(ShepitStatus(ShepitState.READY), null, notSavedRecently = true))
+        assertNull(CaptureNotices.status(ShepitStatus(ShepitState.RECORDING), null, notSavedRecently = true))
+    }
+
+    @Test
+    fun `a result beside the card can be swiped and has its own channel`() {
+        val spec = CaptureNotices.besideCard(CaptureNotices.saved("a.md"))
+        assertEquals(CaptureChannel.RESULT, spec.channel)
+        assertFalse(spec.ongoing)
+        assertEquals(CaptureNotices.RESULT_TIMEOUT_MS, spec.timeoutMs)
     }
 
     @Test
@@ -115,7 +157,7 @@ class CaptureNoticesTest {
         val transcribing = CaptureNotices.status(ShepitStatus(ShepitState.TRANSCRIBING, transcribingCount = 1), null)
         val folder = CaptureNotices.status(ShepitStatus(ShepitState.FOLDER_UNAVAILABLE, waitingForFolderCount = 1), null)
         val update = CaptureNotices.statusUpdate(transcribing, folder)!!
-        assertEquals(NoticeSlot.STATUS, update.cancel)
+        assertEquals(setOf(NoticeSlot.CARD), update.cancel)
         assertEquals(folder, update.post)
     }
 
@@ -124,7 +166,7 @@ class CaptureNoticesTest {
         val one = CaptureNotices.status(ShepitStatus(ShepitState.FOLDER_UNAVAILABLE, waitingForFolderCount = 1), null)
         val two = CaptureNotices.status(ShepitStatus(ShepitState.FOLDER_UNAVAILABLE, waitingForFolderCount = 2), null)
         val update = CaptureNotices.statusUpdate(one, two)!!
-        assertNull(update.cancel)
+        assertEquals(setOf(NoticeSlot.CARD), update.cancel)
         assertEquals(two, update.post)
         assertNull(CaptureNotices.statusUpdate(two, two))
     }
@@ -133,11 +175,11 @@ class CaptureNoticesTest {
     fun `a status that ends clears its slot and posts nothing`() {
         val network = CaptureNotices.status(ShepitStatus(ShepitState.WAITING_FOR_NETWORK, waitingForNetworkCount = 1), null)
         val update = CaptureNotices.statusUpdate(network, null)!!
-        assertEquals(NoticeSlot.STATUS, update.cancel)
+        assertEquals(setOf(NoticeSlot.STATUS), update.cancel)
         assertNull(update.post)
-        // A first status from nothing: a fresh post, nothing to clear.
+        // A first status from nothing: a fresh post; only the card the service may have left is cleared.
         val first = CaptureNotices.statusUpdate(null, network)!!
-        assertNull(first.cancel)
+        assertEquals(setOf(NoticeSlot.CARD), first.cancel)
         assertEquals(network, first.post)
         // Nothing before and nothing now: no update, so a user with an empty queue sees nothing.
         assertNull(CaptureNotices.statusUpdate(null, null))

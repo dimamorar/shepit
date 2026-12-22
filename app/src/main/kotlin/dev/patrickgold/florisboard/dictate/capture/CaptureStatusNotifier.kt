@@ -40,15 +40,15 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Publishes [status], the one [ShepitStatus] every surface shows, and keeps the queue's notifications in
- * step with it: transcribing and waiting for the network in one notification updated in place, folder
- * unavailable in its own (so it sounds once when it appears), and "saved" or "not saved" as notices that
- * remove themselves.
+ * step with it: transcribing and then "saved" or "not saved" in the recording's own card, updated in place;
+ * waiting for the network in a quiet one; folder unavailable in its own (so it sounds once when it appears).
  *
  * Started once per process from [VoiceNotes.onAppStart]. The start only launches a coroutine: the queue's
  * database, the folder grant (a binder call) and the network are all read off the main thread. With an
@@ -85,6 +85,35 @@ object CaptureStatusNotifier {
     private var knownDone: Set<Long>? = null
     private var lastSaved: SavedNote? = null
     private var lastStatusSpec: NoticeSpec? = null
+
+    /** The `elapsedRealtime` a recording last ended with nothing to save. */
+    @Volatile private var notSavedAtMs: Long? = null
+
+    /** The capture service has left the card: the notice that belongs there is posted again. */
+    private val cardReleased = AtomicBoolean(false)
+
+    /** A recording ended with nothing to save: under a second, or it could not be kept. */
+    fun notSaved() {
+        notSavedAtMs = SystemClock.elapsedRealtime()
+        tick.update { it + 1 }
+        tickAfter(CaptureNotices.RESULT_TIMEOUT_MS)
+    }
+
+    /**
+     * Called when the capture service has left the foreground. Leaving can remove or overwrite what was posted
+     * on the card since the recording ended (an older recording still being transcribed), so it is posted again.
+     */
+    fun onCardReleased() {
+        cardReleased.set(true)
+        tick.update { it + 1 }
+    }
+
+    private fun tickAfter(delayMs: Long) {
+        scope.launch {
+            delay(delayMs)
+            tick.update { it + 1 }
+        }
+    }
 
     fun start(context: Context) {
         if (!started.compareAndSet(false, true)) return
@@ -131,13 +160,9 @@ object CaptureStatusNotifier {
             when (event) {
                 is QueueEvent.Saved -> {
                     lastSaved = SavedNote(event.fileName, SystemClock.elapsedRealtime())
-                    CaptureNotifications.saved(appContext, event.fileName)
-                    scope.launch {
-                        delay(ShepitStatusMapper.SAVED_SHOWN_MS)
-                        tick.value++
-                    }
+                    tickAfter(ShepitStatusMapper.SAVED_SHOWN_MS)
                 }
-                QueueEvent.NothingSaid -> CaptureNotifications.notSaved(appContext)
+                QueueEvent.NothingSaid -> notSaved()
             }
         }
         val status = ShepitStatusMapper.map(
@@ -150,10 +175,25 @@ object CaptureStatusNotifier {
         )
         _status.value = status
         _computed.value = status
-        val spec = CaptureNotices.status(status, CaptureCoordinator.lastRecordingMs)
-        val update = CaptureNotices.statusUpdate(lastStatusSpec, spec) ?: return
+        if (status.state == ShepitState.RECORDING) {
+            for (event in diff.events) {
+                val notice = when (event) {
+                    is QueueEvent.Saved -> CaptureNotices.saved(event.fileName)
+                    QueueEvent.NothingSaid -> CaptureNotices.notSaved()
+                }
+                CaptureNotifications.postBesideCard(appContext, notice)
+            }
+        }
+        val notSavedRecently = notSavedAtMs?.let {
+            SystemClock.elapsedRealtime() - it in 0L until CaptureNotices.RESULT_TIMEOUT_MS
+        } ?: false
+        val spec = CaptureNotices.status(status, CaptureCoordinator.lastRecordingMs, notSavedRecently)
+        val released = cardReleased.getAndSet(false)
+        val update = CaptureNotices.statusUpdate(lastStatusSpec, spec)
+            ?: spec?.takeIf { released }?.let { CaptureNotices.StatusUpdate(cancel = emptySet(), post = it) }
+            ?: return
         lastStatusSpec = spec
-        update.cancel?.let { CaptureNotifications.cancel(appContext, it) }
+        update.cancel.forEach { CaptureNotifications.cancel(appContext, it) }
         update.post?.let { CaptureNotifications.post(appContext, it) }
     }
 

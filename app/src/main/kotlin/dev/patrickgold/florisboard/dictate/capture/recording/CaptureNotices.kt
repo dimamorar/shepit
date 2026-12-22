@@ -17,13 +17,16 @@ import dev.patrickgold.florisboard.dictate.capture.ui.theme.ShepitState
  * the others, and the system files them where they belong (mockup section 08).
  */
 enum class CaptureChannel {
-    /** The ongoing recording. Shown on the lock screen with its actions, without sound or vibration. */
+    /**
+     * The recording card, from the recording to "saved". Shown on the lock screen with its actions, without
+     * sound or vibration. One channel for the whole way, so the card never moves to another section.
+     */
     RECORDING,
 
-    /** Transcribing and waiting for the network: quiet, in the silent section. */
+    /** Waiting for the network: quiet, in the silent section. */
     PROGRESS,
 
-    /** "Saved" and "not saved": shown on the lock screen without sound, then removed by themselves. */
+    /** A result that has no card to appear in, and the safety limit: on the lock screen, without sound. */
     RESULT,
 
     /** The folder needs the user: the one notice with sound. */
@@ -38,16 +41,19 @@ enum class NoticeKind { RECORDING, TRANSCRIBING, SAVED, WAITING_FOR_NETWORK, FOL
  * though every notice is built to alert only once.
  */
 enum class NoticeSlot {
-    /** The capture service's foreground notification. */
-    RECORDING,
+    /**
+     * The one card a recording has: the capture service's foreground notification, then transcribing, then
+     * "saved" or "not saved", each an update in place.
+     */
+    CARD,
 
-    /** Transcribing and waiting for the network, updated in place. */
+    /** Waiting for the network. */
     STATUS,
 
     /** Folder unavailable. */
     ATTENTION,
 
-    /** "Saved" and "not saved". */
+    /** "Saved" and "not saved" of an earlier recording, while a new one holds the card. */
     RESULT,
 
     /** A recording the safety limit ended. */
@@ -82,7 +88,10 @@ data class NoticeSpec(
     val kind: NoticeKind,
     val channel: CaptureChannel,
     val actions: List<NoticeAction> = emptyList(),
-    /** Cannot be swiped away. */
+    /**
+     * Cannot be swiped away, and asks to be a Live Update: Android 16 and later then shows the card
+     * expanded, with its actions visible, on the lock screen, and as a chip in the status bar.
+     */
     val ongoing: Boolean = false,
     /** A system chronometer counting up from this `elapsedRealtime`; null shows no timer. */
     val chronometerBaseMs: Long? = null,
@@ -107,11 +116,19 @@ object CaptureNotices {
     /** How long "saved" and "not saved" stay before they remove themselves. */
     const val RESULT_TIMEOUT_MS = 5_000L
 
+    /**
+     * How long the card says "transcribing" on the word of the capture service alone. The queue's own notice
+     * replaces it in a moment; without one (the recording could not be queued) the card goes away.
+     */
+    const val HAND_OVER_TIMEOUT_MS = 10_000L
+
+    /** The card cannot be swiped away, so a process that dies while transcribing must not leave it for good. */
+    const val TRANSCRIBING_TIMEOUT_MS = 10 * 60_000L
+
     fun slot(kind: NoticeKind): NoticeSlot = when (kind) {
-        NoticeKind.RECORDING -> NoticeSlot.RECORDING
-        NoticeKind.TRANSCRIBING, NoticeKind.WAITING_FOR_NETWORK -> NoticeSlot.STATUS
+        NoticeKind.RECORDING, NoticeKind.TRANSCRIBING, NoticeKind.SAVED, NoticeKind.NOT_SAVED -> NoticeSlot.CARD
+        NoticeKind.WAITING_FOR_NETWORK -> NoticeSlot.STATUS
         NoticeKind.FOLDER_UNAVAILABLE -> NoticeSlot.ATTENTION
-        NoticeKind.SAVED, NoticeKind.NOT_SAVED -> NoticeSlot.RESULT
         NoticeKind.LIMIT_REACHED -> NoticeSlot.LIMIT
     }
 
@@ -124,21 +141,27 @@ object CaptureNotices {
 
     /** What the status notifier does when the status notice changes from [previous] to [next]. */
     data class StatusUpdate(
-        /** A slot whose notice is gone now: cancel it. */
-        val cancel: NoticeSlot?,
+        /** The slots whose notice is gone now: cancel them. */
+        val cancel: Set<NoticeSlot>,
         /** The notice to post, in its own [slot]; null posts nothing. */
         val post: NoticeSpec?,
     )
 
     /**
      * Null when nothing changed. A notice in the same slot as before is an update in place, which does not
-     * alert again; a notice in another slot is a new notification, and the old slot is cleared.
+     * alert again; a notice in another slot is a new notification, and the old slot is cleared. A notice
+     * outside the card also clears the card, where the capture service may have left "transcribing"
+     * ([handedOver]).
      */
     fun statusUpdate(previous: NoticeSpec?, next: NoticeSpec?): StatusUpdate? {
         if (previous == next) return null
         val previousSlot = previous?.let { slot(it.kind) }
         val nextSlot = next?.let { slot(it.kind) }
-        return StatusUpdate(cancel = previousSlot?.takeIf { it != nextSlot }, post = next)
+        val gone = buildSet {
+            if (previousSlot != null) add(previousSlot)
+            if (nextSlot != null) add(NoticeSlot.CARD)
+        } - setOfNotNull(nextSlot)
+        return StatusUpdate(cancel = gone, post = next)
     }
 
     /**
@@ -157,20 +180,18 @@ object CaptureNotices {
 
     /**
      * The status notification for [status], or null when there is none to show: while recording the
-     * service's own notification speaks, "saved" is an event ([saved]), and ready needs no notice.
-     * [lastRecordingMs] is the length of the last recording handed to the queue, shown while one item is
-     * transcribed.
+     * service's own notification speaks, and ready needs no notice. [lastRecordingMs] is the length of the
+     * last recording handed to the queue, shown while one item is transcribed. [notSavedRecently] is true for
+     * [RESULT_TIMEOUT_MS] after a recording ended with nothing to save; the card says so before anything else.
      */
-    fun status(status: ShepitStatus, lastRecordingMs: Long?): NoticeSpec? = when (status.state) {
-        ShepitState.READY, ShepitState.RECORDING, ShepitState.SAVED -> null
-        ShepitState.TRANSCRIBING -> NoticeSpec(
-            kind = NoticeKind.TRANSCRIBING,
-            channel = CaptureChannel.PROGRESS,
-            indeterminateProgress = true,
-            count = status.transcribingCount,
-            durationMs = lastRecordingMs?.takeIf { status.transcribingCount == 1 },
-            opens = NoticeTarget.QUEUE,
-        )
+    fun status(status: ShepitStatus, lastRecordingMs: Long?, notSavedRecently: Boolean = false): NoticeSpec? =
+        if (notSavedRecently && status.state != ShepitState.RECORDING) notSaved() else statusOf(status, lastRecordingMs)
+
+    private fun statusOf(status: ShepitStatus, lastRecordingMs: Long?): NoticeSpec? = when (status.state) {
+        ShepitState.READY, ShepitState.RECORDING -> null
+        ShepitState.SAVED -> saved(status.savedFileName.orEmpty())
+        ShepitState.TRANSCRIBING ->
+            transcribing(status.transcribingCount, lastRecordingMs?.takeIf { status.transcribingCount == 1 }, TRANSCRIBING_TIMEOUT_MS)
         ShepitState.WAITING_FOR_NETWORK -> NoticeSpec(
             kind = NoticeKind.WAITING_FOR_NETWORK,
             channel = CaptureChannel.PROGRESS,
@@ -187,9 +208,27 @@ object CaptureNotices {
         )
     }
 
+    private fun transcribing(count: Int, durationMs: Long?, timeoutMs: Long): NoticeSpec = NoticeSpec(
+        kind = NoticeKind.TRANSCRIBING,
+        channel = CaptureChannel.RECORDING,
+        ongoing = true,
+        indeterminateProgress = true,
+        timeoutMs = timeoutMs,
+        count = count,
+        durationMs = durationMs,
+        opens = NoticeTarget.QUEUE,
+    )
+
+    /** The card between the recording's end and the queue's first word about it. */
+    fun handedOver(durationMs: Long?): NoticeSpec = transcribing(1, durationMs, HAND_OVER_TIMEOUT_MS)
+
+    /** [notice] as a notification of its own, for when a new recording holds the card. */
+    fun besideCard(notice: NoticeSpec): NoticeSpec = notice.copy(channel = CaptureChannel.RESULT, ongoing = false)
+
     fun saved(fileName: String): NoticeSpec = NoticeSpec(
         kind = NoticeKind.SAVED,
-        channel = CaptureChannel.RESULT,
+        channel = CaptureChannel.RECORDING,
+        ongoing = true,
         timeoutMs = RESULT_TIMEOUT_MS,
         fileName = fileName,
     )
@@ -197,7 +236,8 @@ object CaptureNotices {
     /** A recording under a second, or one in which no words were heard (spec, edge case 3). */
     fun notSaved(): NoticeSpec = NoticeSpec(
         kind = NoticeKind.NOT_SAVED,
-        channel = CaptureChannel.RESULT,
+        channel = CaptureChannel.RECORDING,
+        ongoing = true,
         timeoutMs = RESULT_TIMEOUT_MS,
     )
 

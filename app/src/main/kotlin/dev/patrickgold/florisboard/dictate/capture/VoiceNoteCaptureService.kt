@@ -282,8 +282,16 @@ class VoiceNoteCaptureService : Service() {
         } finally {
             releaseWakeLock()
             if (inForeground) {
-                runCatching { ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE) }
+                // A recording handed on leaves its card behind, already saying what comes next, so the card
+                // changes in place instead of disappearing and coming back as another notification.
+                val how = if (CaptureCoordinator.takeCardStays()) {
+                    ServiceCompat.STOP_FOREGROUND_DETACH
+                } else {
+                    ServiceCompat.STOP_FOREGROUND_REMOVE
+                }
+                runCatching { ServiceCompat.stopForeground(this, how) }
                 inForeground = false
+                CaptureStatusNotifier.onCardReleased()
             }
             lastNotice = null
             stopSelf()

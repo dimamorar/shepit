@@ -30,6 +30,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
     <!-- Shepit: the capture service holds a partial wake lock while it records with the screen off. -->
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <!-- Shepit: the recording card is a Live Update on Android 16 and later. -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS"/>
 
     <!-- Android 11+ only: Define that FlorisBoard requests to see all apps that
           ship with an IME or Spell Check service. This is used to guide the user
