@@ -19,10 +19,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.util.Log
+import android.util.SizeF
 import android.widget.RemoteViews
+import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import dev.patrickgold.florisboard.dictate.capture.CaptureStatusNotifier
 import dev.patrickgold.florisboard.dictate.capture.VoiceNotes
@@ -70,6 +73,9 @@ object CaptureWidgets {
     private const val TAG = "ShepitWidget"
     private const val RESTART_DELAY_MS = 5_000L
     private const val REQUEST_REDRAW = 0x5E41
+
+    /** The least side of a widget, as `shepit_widget_capsule_info` declares it. */
+    private const val LEAST_SIDE_DP = 40f
 
     /** The alarm's broadcast to the providers: redraw every widget now. */
     const val ACTION_REDRAW = "dev.patrickgold.florisboard.dictate.capture.widget.action.REDRAW"
@@ -178,22 +184,75 @@ object CaptureWidgets {
         }
     }
 
-    /** The views of one widget; [interactive] false for the editor's sample. */
+    /**
+     * The views of one widget in one fixed form; [interactive] false for the editor's sample. [asButton]: the
+     * capsule as the round button of a single cell; the card has no such form.
+     */
     fun views(
         context: Context,
         size: WidgetSize,
         inputs: WidgetInputs,
         choice: WidgetChoice,
         interactive: Boolean,
+        asButton: Boolean = false,
     ): RemoteViews {
         val speech = CaptureWidgetModel.speech(inputs)
         return when (size) {
-            WidgetSize.CAPSULE ->
+            WidgetSize.CAPSULE -> if (asButton) {
+                CaptureWidgetRenderer.button(context, CaptureWidgetModel.button(inputs), speech, choice.look, interactive)
+            } else {
                 CaptureWidgetRenderer.capsule(context, CaptureWidgetModel.capsule(inputs), speech, choice.look, interactive)
+            }
             WidgetSize.CARD ->
                 CaptureWidgetRenderer.card(context, CaptureWidgetModel.card(inputs, choice.content), speech, choice.look, interactive)
         }
     }
+
+    /**
+     * Whether the placed capsule widget [widgetId] is narrow enough to be the round button, by the width its
+     * launcher reported. False for a widget not placed yet, whose width is unknown.
+     */
+    fun isButton(context: Context, widgetId: Int): Boolean {
+        val manager = runCatching { AppWidgetManager.getInstance(context) }.getOrNull() ?: return false
+        return isButton(manager, widgetId)
+    }
+
+    private fun isButton(manager: AppWidgetManager, widgetId: Int): Boolean {
+        val width = runCatching { manager.getAppWidgetOptions(widgetId)?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH) }
+            .getOrNull() ?: 0
+        return CaptureWidgetModel.drawsButton(width)
+    }
+
+    /**
+     * What a placed widget is given. The capsule comes as both of its forms from Android 12 on, and the
+     * launcher shows the one that fits the widget's size at the moment, also while it is being resized. Before
+     * Android 12 the form follows the width the launcher last reported, and the provider redraws on a resize.
+     */
+    private fun placedViews(
+        context: Context,
+        manager: AppWidgetManager,
+        id: Int,
+        size: WidgetSize,
+        inputs: WidgetInputs,
+        choice: WidgetChoice,
+    ): RemoteViews {
+        fun form(asButton: Boolean) = views(context, size, inputs, choice, interactive = true, asButton = asButton)
+        return when {
+            size != WidgetSize.CAPSULE -> form(asButton = false)
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+                bySize(button = form(asButton = true), capsule = form(asButton = false))
+            else -> form(asButton = isButton(manager, id))
+        }
+    }
+
+    /** The launcher takes the largest layout that fits, so the capsule shows from its least width on. */
+    @RequiresApi(Build.VERSION_CODES.S)
+    private fun bySize(button: RemoteViews, capsule: RemoteViews): RemoteViews = RemoteViews(
+        mapOf(
+            SizeF(LEAST_SIDE_DP, LEAST_SIDE_DP) to button,
+            SizeF(CaptureWidgetModel.CAPSULE_MIN_WIDTH_DP.toFloat(), LEAST_SIDE_DP) to capsule,
+        ),
+    )
 
     /**
      * The size of the placed widget [widgetId], or null when it is not one of Shepit's or cannot be told. The
@@ -220,7 +279,7 @@ object CaptureWidgets {
         val settings = WidgetSettings.get(appContext)
         for (size in WidgetSize.entries) {
             for (id in ids(manager, appContext, size)) {
-                runCatching { manager.updateAppWidget(id, views(appContext, size, inputs, settings.of(id), interactive = true)) }
+                runCatching { manager.updateAppWidget(id, placedViews(appContext, manager, id, size, inputs, settings.of(id))) }
                     .onFailure { Log.w(TAG, "Cannot draw widget $id", it) }
             }
         }

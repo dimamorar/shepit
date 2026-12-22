@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shepit widget: the round button's dot, shown while notes wait for the network (the mockup's count badge,
+     `.w11 .bdg`, without the number). It sits on the disc's edge at the top end. The renderer tints it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="76dp"
+    android:height="76dp"
+    android:viewportWidth="76"
+    android:viewportHeight="76">
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M63,5a8,8 0,1 1,0 16a8,8 0,1 1,0 -16z" />
+</vector>

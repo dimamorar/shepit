@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shepit: the capsule widget in a single cell, a round button (mockup 04, `.w11`; shepit-cf8.11). Drawn by
+     CaptureWidgetRenderer, which sets every colour, glyph and visibility; the defaults here are the ready
+     state in the light look. Every layer is a square drawable fitted to the centre, so the disc stays a circle
+     in a cell of any shape and nothing reaches past it. RemoteViews: only platform layouts and views. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/shepit_widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <ImageView
+        android:id="@+id/shepit_widget_button_bg"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitCenter"
+        android:src="@drawable/shepit_widget_button_disc" />
+
+    <ImageView
+        android:id="@+id/shepit_widget_button_ring"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitCenter"
+        android:src="@drawable/shepit_widget_button_ring"
+        android:tint="@color/shepit_widget_preview_on_ink" />
+
+    <!-- The glyph takes 34 % of the cell each way (26 of the mockup's 76 px) and is fitted inside that box,
+         so it stays in proportion to the disc. A weight is the only relative size RemoteViews has. -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:weightSum="100">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="34"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:weightSum="100">
+
+            <ImageView
+                android:id="@+id/shepit_widget_button_icon"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="34"
+                android:importantForAccessibility="no"
+                android:scaleType="fitCenter"
+                android:src="@drawable/shepit_lucide_mic"
+                android:tint="@color/shepit_widget_preview_on_ink" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <ImageView
+        android:id="@+id/shepit_widget_button_dot_edge"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitCenter"
+        android:src="@drawable/shepit_widget_button_dot_edge"
+        android:visibility="gone" />
+
+    <ImageView
+        android:id="@+id/shepit_widget_button_dot"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitCenter"
+        android:src="@drawable/shepit_widget_button_dot"
+        android:visibility="gone" />
+</FrameLayout>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shepit widget: the border of the round button's dot, in the disc's colour, so the dot reads on any
+     wallpaper where it reaches past the disc. The renderer tints it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="76dp"
+    android:height="76dp"
+    android:viewportWidth="76"
+    android:viewportHeight="76">
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M63,2a11,11 0,1 1,0 22a11,11 0,1 1,0 -22z" />
+</vector>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shepit widget: the round button's disc (`.w11`, 76 px in the mockup). The renderer tints it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="76dp"
+    android:height="76dp"
+    android:viewportWidth="76"
+    android:viewportHeight="76">
+    <path
+        android:fillColor="@color/shepit_widget_preview_ink"
+        android:pathData="M38,0a38,38 0,1 1,0 76a38,38 0,1 1,0 -76z" />
+</vector>

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Shepit: the 2×1 widget (shepit-cf8.4). No periodic update: the app redraws it when the shared status,
+<!-- Shepit: the 2×1 widget (shepit-cf8.4), which shrinks to a single cell as the round button (shepit-cf8.11).
+     No periodic update: the app redraws it when the shared status,
      the last note, the queue or the folder changes, and the system chronometer counts a recording by itself.
      The editor opens when the widget is added and from the launcher's long-press menu. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
@@ -9,6 +10,8 @@
     android:initialLayout="@layout/shepit_widget_capsule"
     android:minWidth="110dp"
     android:minHeight="40dp"
+    android:minResizeWidth="40dp"
+    android:minResizeHeight="40dp"
     android:previewLayout="@layout/shepit_widget_capsule"
     android:resizeMode="horizontal|vertical"
     android:targetCellWidth="2"

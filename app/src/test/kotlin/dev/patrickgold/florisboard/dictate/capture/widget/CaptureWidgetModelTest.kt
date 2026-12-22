@@ -169,6 +169,100 @@ class CaptureWidgetModelTest {
         )
     }
 
+    // --- The capsule in a single cell: the round button ---
+
+    private fun button(inputs: WidgetInputs) = CaptureWidgetModel.button(inputs)
+
+    @Test
+    fun `button ready - the ink disc with a mic, tap records`() {
+        assertEquals(
+            ButtonModel(ButtonDisc.INK, WidgetGlyph.MIC, action = WidgetAction.NEW_NOTE, tap = WidgetTap.TRAMPOLINE),
+            button(inputs()),
+        )
+    }
+
+    @Test
+    fun `button starting - quiet, the loader, no action`() {
+        assertEquals(
+            ButtonModel(ButtonDisc.QUIET, WidgetGlyph.LOADER, action = null, tap = WidgetTap.TRAMPOLINE),
+            button(inputs(starting)),
+        )
+    }
+
+    @Test
+    fun `button recording and paused - ember with the stop square, tap saves`() {
+        val expected = ButtonModel(ButtonDisc.EMBER, WidgetGlyph.STOP, action = WidgetAction.SAVE, tap = WidgetTap.TRAMPOLINE)
+        assertEquals(expected, button(inputs(recording)))
+        assertEquals(expected, button(inputs(paused)))
+    }
+
+    @Test
+    fun `button transcribing - as ready`() {
+        assertEquals(button(inputs()), button(inputs(transcribing)))
+    }
+
+    @Test
+    fun `button waiting for network - as ready, with the dot`() {
+        assertEquals(button(inputs()).copy(dot = true), button(inputs(waiting)))
+    }
+
+    @Test
+    fun `button saved - the paper disc with a check, tap records`() {
+        assertEquals(
+            ButtonModel(ButtonDisc.PAPER, WidgetGlyph.CHECK, action = WidgetAction.NEW_NOTE, tap = WidgetTap.TRAMPOLINE),
+            button(inputs(saved)),
+        )
+    }
+
+    @Test
+    fun `button folder unavailable - amber, the tap opens Voice notes`() {
+        assertEquals(
+            ButtonModel(ButtonDisc.AMBER, WidgetGlyph.FOLDER_X, action = WidgetAction.CHOOSE_FOLDER, tap = WidgetTap.VOICE_NOTES),
+            button(inputs(folderUnavailable)),
+        )
+    }
+
+    @Test
+    fun `button setup - amber with what is missing, the tap goes through the trampoline`() {
+        assertEquals(
+            ButtonModel(ButtonDisc.AMBER, WidgetGlyph.FOLDER_X, action = WidgetAction.CHOOSE_FOLDER, tap = WidgetTap.TRAMPOLINE),
+            button(inputs(folderChosen = false)),
+        )
+        assertEquals(
+            ButtonModel(ButtonDisc.AMBER, WidgetGlyph.MIC, action = WidgetAction.ALLOW_MICROPHONE, tap = WidgetTap.TRAMPOLINE),
+            button(inputs(hasMicrophone = false)),
+        )
+    }
+
+    @Test
+    fun `button taps and actions are the capsule's in every state`() {
+        val states = listOf(
+            inputs(),
+            inputs(starting),
+            inputs(recording),
+            inputs(paused),
+            inputs(transcribing),
+            inputs(waiting),
+            inputs(saved),
+            inputs(folderUnavailable),
+            inputs(folderChosen = false),
+            inputs(hasMicrophone = false),
+        )
+        for (state in states) {
+            assertEquals(capsule(state).tap, button(state).tap, "$state")
+            assertEquals(capsule(state).action, button(state).action, "$state")
+        }
+    }
+
+    @Test
+    fun `the capsule is the button below its least width, and the capsule at an unknown width`() {
+        assertEquals(true, CaptureWidgetModel.drawsButton(74))
+        assertEquals(true, CaptureWidgetModel.drawsButton(CaptureWidgetModel.CAPSULE_MIN_WIDTH_DP - 1))
+        assertEquals(false, CaptureWidgetModel.drawsButton(CaptureWidgetModel.CAPSULE_MIN_WIDTH_DP))
+        assertEquals(false, CaptureWidgetModel.drawsButton(180))
+        assertEquals(false, CaptureWidgetModel.drawsButton(0))
+    }
+
     // --- 2×2 card ---
 
     @Test
