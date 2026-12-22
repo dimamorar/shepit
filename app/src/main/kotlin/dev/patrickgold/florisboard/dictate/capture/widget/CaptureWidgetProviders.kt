@@ -14,6 +14,8 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
+import android.os.Build
+import android.os.Bundle
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -21,7 +23,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The two widget sizes, one provider each, so the launcher's picker offers them separately (mockup 04): the 2×1
- * capsule and the 2×2 card. Both draw through [CaptureWidgets]; a tap opens the capture trampoline.
+ * capsule, which is the round button in a single cell, and the 2×2 card. Both draw through [CaptureWidgets]; a
+ * tap opens the capture trampoline.
  *
  * Every callback works off the main thread inside `goAsync`: the widgets' settings live in a preferences file
  * that the first use reads from disk.
@@ -41,6 +44,17 @@ abstract class CaptureWidgetProvider : AppWidgetProvider() {
         // After a reboot, an app update or a new widget. Drawn at once, inside the broadcast's time; this also
         // marks the widgets placed, which starts the observer's work.
         inBackground { CaptureWidgets.redrawNow(context) }
+    }
+
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle?,
+    ) {
+        // A resize. From Android 12 on the launcher holds both forms of the capsule and swaps them itself;
+        // before, the form is chosen here from the new width.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) inBackground { CaptureWidgets.redrawNow(context) }
     }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {

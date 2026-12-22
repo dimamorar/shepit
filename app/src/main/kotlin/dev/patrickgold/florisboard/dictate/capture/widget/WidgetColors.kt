@@ -88,6 +88,30 @@ data class WidgetScheme(
     }
 }
 
+/** Which token paints which part of the round button, for one [ButtonDisc] (mockup 04, `.w11`). */
+data class ButtonScheme(
+    val disc: WidgetColor,
+    val glyph: WidgetColor,
+    /** A hairline inside the disc's edge, which keeps the ink disc readable on a dark wallpaper; null for none. */
+    val ring: WidgetColor? = null,
+    /** The dot for notes that wait for the network. */
+    val dot: WidgetColor = WidgetColor.PAPER,
+) {
+    /** Paper and ink discs take the wallpaper's colours in the "as wallpaper" look; ember and amber never do. */
+    val followsWallpaper: Boolean
+        get() = disc.followsWallpaper
+
+    companion object {
+        fun of(disc: ButtonDisc): ButtonScheme = when (disc) {
+            ButtonDisc.INK -> ButtonScheme(disc = WidgetColor.INK, glyph = WidgetColor.ON_INK, ring = WidgetColor.ON_INK)
+            ButtonDisc.QUIET -> ButtonScheme(disc = WidgetColor.TONE, glyph = WidgetColor.INK2)
+            ButtonDisc.EMBER -> ButtonScheme(disc = WidgetColor.ACCENT, glyph = WidgetColor.ON_ACCENT)
+            ButtonDisc.AMBER -> ButtonScheme(disc = WidgetColor.WARN_SOFT, glyph = WidgetColor.WARN)
+            ButtonDisc.PAPER -> ButtonScheme(disc = WidgetColor.PAPER, glyph = WidgetColor.INK)
+        }
+    }
+}
+
 /** ARGB values of the widget's tokens for each look. */
 object WidgetPalette {
 

@@ -31,9 +31,9 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * Draws [CapsuleModel] and [CardModel] as `RemoteViews` on the layouts `shepit_widget_capsule` and
- * `shepit_widget_card`. Every colour, text and visibility is set here, so a redraw never inherits the state of
- * the previous one. Text is in the system font: `RemoteViews` cannot carry the app's own fonts.
+ * Draws [CapsuleModel], [ButtonModel] and [CardModel] as `RemoteViews` on the layouts `shepit_widget_capsule`,
+ * `shepit_widget_button` and `shepit_widget_card`. Every colour, text and visibility is set here, so a redraw
+ * never inherits the state of the previous one. Text is in the system font: `RemoteViews` cannot carry the app's own fonts.
  */
 internal object CaptureWidgetRenderer {
 
@@ -88,6 +88,37 @@ internal object CaptureWidgetRenderer {
         views.setTextViewText(R.id.shepit_widget_line, capsuleLine(context, model.line))
         paint.text(R.id.shepit_widget_line, lineColor)
         showIcon(views, paint, R.id.shepit_widget_line_icon, model.lineIcon, lineColor)
+
+        finish(context, views, speech, model.tap, interactive)
+        return views
+    }
+
+    /** The capsule in a single cell: a disc and a glyph, with nothing around them. */
+    fun button(
+        context: Context,
+        model: ButtonModel,
+        speech: WidgetSpeech,
+        look: WidgetLook,
+        interactive: Boolean,
+    ): RemoteViews {
+        val views = RemoteViews(context.packageName, R.layout.shepit_widget_button)
+        val scheme = ButtonScheme.of(model.disc)
+        val wallpaper = look == WidgetLook.WALLPAPER && scheme.followsWallpaper
+        val paint = Painter(views, look, dynamic = wallpaper && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
+
+        paint.tint(R.id.shepit_widget_button_bg, scheme.disc)
+        views.setImageViewResource(R.id.shepit_widget_button_icon, glyph(model.glyph))
+        paint.tint(R.id.shepit_widget_button_icon, scheme.glyph)
+
+        views.setViewVisibility(R.id.shepit_widget_button_ring, visibleIf(scheme.ring != null))
+        scheme.ring?.let { paint.tint(R.id.shepit_widget_button_ring, it) }
+
+        views.setViewVisibility(R.id.shepit_widget_button_dot_edge, visibleIf(model.dot))
+        views.setViewVisibility(R.id.shepit_widget_button_dot, visibleIf(model.dot))
+        if (model.dot) {
+            paint.tint(R.id.shepit_widget_button_dot_edge, scheme.disc)
+            paint.tint(R.id.shepit_widget_button_dot, scheme.dot)
+        }
 
         finish(context, views, speech, model.tap, interactive)
         return views

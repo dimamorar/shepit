@@ -105,6 +105,8 @@ class CaptureWidgetEditorActivity : ComponentActivity() {
         // Null only if the system cannot say which provider holds the id: the editor then offers the look,
         // which both sizes have, and no sample, rather than guess.
         val size = CaptureWidgets.sizeOf(this, widgetId)
+        // A capsule that sits in a single cell is shown as it is there: the round button.
+        val asButton = size == WidgetSize.CAPSULE && CaptureWidgets.isButton(this, widgetId)
         val settings = WidgetSettings.get(this)
         val stored = settings.of(widgetId)
         val prefs by FlorisPreferenceStore
@@ -114,6 +116,7 @@ class CaptureWidgetEditorActivity : ComponentActivity() {
             FlorisAppTheme(theme = theme) {
                 WidgetEditor(
                     size = size,
+                    asButton = asButton,
                     initial = stored,
                     onClose = { finish() },
                     onDone = { choice ->
@@ -137,7 +140,13 @@ private val wallpaperLookAvailable: Boolean
     get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
 @Composable
-private fun WidgetEditor(size: WidgetSize?, initial: WidgetChoice, onClose: () -> Unit, onDone: (WidgetChoice) -> Unit) {
+private fun WidgetEditor(
+    size: WidgetSize?,
+    asButton: Boolean,
+    initial: WidgetChoice,
+    onClose: () -> Unit,
+    onDone: (WidgetChoice) -> Unit,
+) {
     val colors = ShepitTheme.colors
     var look by rememberSaveable {
         mutableStateOf(if (initial.look == WidgetLook.WALLPAPER && !wallpaperLookAvailable) WidgetLook.LIGHT else initial.look)
@@ -174,7 +183,7 @@ private fun WidgetEditor(size: WidgetSize?, initial: WidgetChoice, onClose: () -
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (size != null) Sample(size, WidgetChoice(look, content))
+            if (size != null) Sample(size, asButton, WidgetChoice(look, content))
             LookChoice(selected = look, onSelect = { look = it })
             if (size == WidgetSize.CARD) {
                 NotesCard {
@@ -208,7 +217,7 @@ private fun WidgetEditor(size: WidgetSize?, initial: WidgetChoice, onClose: () -
  * interactive: touching the sample records nothing, and a screen reader hears its state, not an action.
  */
 @Composable
-private fun Sample(widgetSize: WidgetSize, choice: WidgetChoice) {
+private fun Sample(widgetSize: WidgetSize, asButton: Boolean, choice: WidgetChoice) {
     val context = LocalContext.current
     val inputs by remember(context) { CaptureWidgets.inputs(context) }.collectAsState(initial = null)
     Box(
@@ -238,13 +247,14 @@ private fun Sample(widgetSize: WidgetSize, choice: WidgetChoice) {
     ) {
         val current = inputs ?: return@Box
         val sampleModifier = when (widgetSize) {
-            WidgetSize.CAPSULE -> Modifier.size(width = 180.dp, height = 76.dp)
+            WidgetSize.CAPSULE -> if (asButton) Modifier.size(76.dp) else Modifier.size(width = 180.dp, height = 76.dp)
             WidgetSize.CARD -> Modifier.size(180.dp)
         }
         AndroidView(
             factory = { FrameLayout(it) },
             update = { frame ->
-                val views = CaptureWidgets.views(frame.context, widgetSize, current, choice, interactive = false)
+                val views =
+                    CaptureWidgets.views(frame.context, widgetSize, current, choice, interactive = false, asButton = asButton)
                 frame.removeAllViews()
                 frame.addView(views.apply(frame.context, frame))
             },

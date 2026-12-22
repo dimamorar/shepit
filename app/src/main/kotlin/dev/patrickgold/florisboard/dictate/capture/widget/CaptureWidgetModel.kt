@@ -16,7 +16,10 @@ import dev.patrickgold.florisboard.dictate.capture.recording.ShepitStatusMapper
 import dev.patrickgold.florisboard.dictate.capture.ui.theme.ShepitState
 import java.util.Locale
 
-/** The two sizes that ship (docs/shepit/ui.md): the 2×1 capsule and the 2×2 card. 1×1 and 4×1 come later. */
+/**
+ * The two widgets of the launcher's picker (docs/shepit/ui.md): the 2×1 capsule and the 2×2 card. The capsule
+ * is drawn as the round button ([ButtonModel]) where it is too narrow for its text. 4×1 comes later.
+ */
 enum class WidgetSize { CAPSULE, CARD }
 
 /** The editor's first setting (mockup 05): paper and ink, the same inverted, or the system's wallpaper colours. */
@@ -160,6 +163,34 @@ data class CapsuleModel(
     val lineIcon: WidgetGlyph? = null,
     val lineColor: LineColor = LineColor.SECONDARY,
     /** Null while a tap does nothing; the button then shows [button] on a quiet plaque. */
+    val action: WidgetAction?,
+    val tap: WidgetTap,
+)
+
+/** The round button's disc. Ember only while recording, amber only when the user must act. */
+enum class ButtonDisc {
+    /** A tap records: the ink disc. */
+    INK,
+
+    /** A tap does nothing yet: the microphone is opening. */
+    QUIET,
+    EMBER,
+    AMBER,
+
+    /** "Saved": the paper disc with a check, for the shared five seconds. */
+    PAPER,
+}
+
+/**
+ * The capsule in a single cell (mockup 04, `.w11`): a disc with one glyph and no text, so the disc's colour
+ * and the glyph tell the state.
+ */
+data class ButtonModel(
+    val disc: ButtonDisc,
+    val glyph: WidgetGlyph,
+    /** A dot on the disc's edge: notes wait for the network. */
+    val dot: Boolean = false,
+    /** Null while a tap does nothing. */
     val action: WidgetAction?,
     val tap: WidgetTap,
 )
@@ -357,6 +388,34 @@ object CaptureWidgetModel {
             )
             Situation.READY -> ready
         }
+    }
+
+    /**
+     * Below this width the capsule's button, title and line no longer fit, and the widget is the round button.
+     * A single cell of a phone's home screen is 60 to 100 dp wide, two cells 140 dp and more.
+     */
+    const val CAPSULE_MIN_WIDTH_DP = 120
+
+    /** Whether a capsule widget [widthDp] wide is drawn as the round button. An unknown width (0) is not. */
+    fun drawsButton(widthDp: Int): Boolean = widthDp in 1 until CAPSULE_MIN_WIDTH_DP
+
+    /** The capsule in a single cell: the same states and taps as [capsule], told without text. */
+    fun button(inputs: WidgetInputs): ButtonModel {
+        val capsule = capsule(inputs)
+        val disc = when {
+            capsule.action == null -> ButtonDisc.QUIET
+            capsule.tone == WidgetTone.RECORDING -> ButtonDisc.EMBER
+            capsule.tone == WidgetTone.NEEDS_ACTION -> ButtonDisc.AMBER
+            capsule.line == CapsuleLine.Saved -> ButtonDisc.PAPER
+            else -> ButtonDisc.INK
+        }
+        return ButtonModel(
+            disc = disc,
+            glyph = if (disc == ButtonDisc.PAPER) WidgetGlyph.CHECK else capsule.button,
+            dot = capsule.line is CapsuleLine.WaitingForNetwork,
+            action = capsule.action,
+            tap = capsule.tap,
+        )
     }
 
     private fun needsAction(title: CapsuleTitle, line: CapsuleLine, action: WidgetAction, tap: WidgetTap) = CapsuleModel(

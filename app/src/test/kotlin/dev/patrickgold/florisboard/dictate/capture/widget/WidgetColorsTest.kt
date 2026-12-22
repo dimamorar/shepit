@@ -38,6 +38,39 @@ class WidgetColorsTest {
     }
 
     @Test
+    fun `the round button is ember only while recording and amber only when the user must act`() {
+        fun ButtonScheme.tokens() = listOfNotNull(disc, glyph, ring, dot)
+        val amberTokens = setOf(WidgetColor.WARN, WidgetColor.WARN_SOFT, WidgetColor.WARN_PLAQUE)
+        for (disc in ButtonDisc.entries) {
+            val tokens = ButtonScheme.of(disc).tokens()
+            assertEquals(disc == ButtonDisc.EMBER, tokens.any { it in emberTokens }, "$disc")
+            assertEquals(disc == ButtonDisc.AMBER, tokens.any { it in amberTokens }, "$disc")
+        }
+    }
+
+    @Test
+    fun `the round button's glyph reads on its disc, and only the ink disc has the hairline and a dot to show`() {
+        for (disc in ButtonDisc.entries) {
+            val scheme = ButtonScheme.of(disc)
+            for (look in listOf(WidgetLook.LIGHT, WidgetLook.DARK)) {
+                assertTrue(WidgetPalette.argb(look, scheme.glyph) != WidgetPalette.argb(look, scheme.disc), "$disc $look")
+            }
+            assertEquals(disc == ButtonDisc.INK, scheme.ring != null, "$disc")
+        }
+        // The dot is drawn while notes wait for the network, which keeps the ready look: the ink disc.
+        val ink = ButtonScheme.of(ButtonDisc.INK)
+        for (look in listOf(WidgetLook.LIGHT, WidgetLook.DARK)) {
+            assertTrue(WidgetPalette.argb(look, ink.dot) != WidgetPalette.argb(look, ink.disc), "$look")
+        }
+    }
+
+    @Test
+    fun `the round button follows the wallpaper only on its paper and ink discs`() {
+        val follows = ButtonDisc.entries.filter { ButtonScheme.of(it).followsWallpaper }.toSet()
+        assertEquals(setOf(ButtonDisc.INK, ButtonDisc.QUIET, ButtonDisc.PAPER), follows)
+    }
+
+    @Test
     fun `looks take the app's palettes`() {
         assertEquals(ShepitPalette.Light.paper, WidgetPalette.argb(WidgetLook.LIGHT, WidgetColor.PAPER))
         assertEquals(ShepitPalette.Dark.paper, WidgetPalette.argb(WidgetLook.DARK, WidgetColor.PAPER))
