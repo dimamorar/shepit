@@ -48,13 +48,13 @@ object CaptureNotifications {
     const val CHANNEL_RESULT = "shepit_capture_result"
     const val CHANNEL_ATTENTION = "shepit_capture_attention"
 
-    /** The capture service's foreground notification. */
+    /** The recording card: the capture service's foreground notification, then transcribing, then the result. */
     const val ID_RECORDING = 0x5E01
 
-    /** Transcribing and waiting for the network: one at a time, updated in place. */
+    /** Waiting for the network, updated in place. */
     const val ID_STATUS = 0x5E02
 
-    /** "Saved" and "not saved", which remove themselves. */
+    /** The result of an earlier recording while a new one holds the card. */
     const val ID_RESULT = 0x5E03
 
     /**
@@ -73,7 +73,7 @@ object CaptureNotifications {
     private const val REQUEST_QUEUE = 5
 
     fun id(slot: NoticeSlot): Int = when (slot) {
-        NoticeSlot.RECORDING -> ID_RECORDING
+        NoticeSlot.CARD -> ID_RECORDING
         NoticeSlot.STATUS -> ID_STATUS
         NoticeSlot.ATTENTION -> ID_ATTENTION
         NoticeSlot.RESULT -> ID_RESULT
@@ -165,6 +165,9 @@ object CaptureNotifications {
             .setColor(ShepitPalette.Light.accent.toInt())
             .setContentTitle(title)
             .setOngoing(spec.ongoing)
+            // A Live Update on Android 16 and later: expanded, so "Save" shows on the lock screen without
+            // opening the card first. Earlier versions ignore it.
+            .setRequestPromotedOngoing(spec.ongoing)
             // An update in place never alerts again. "Folder unavailable" still sounds when it appears: it has
             // a slot of its own, so it appears as a new notification (CaptureNotices.statusUpdate).
             .setOnlyAlertOnce(true)
@@ -211,20 +214,19 @@ object CaptureNotifications {
     }
 
     /** Posts [spec] in its slot, or nothing when notifications are not allowed. */
-    fun post(context: Context, spec: NoticeSpec) {
+    fun post(context: Context, spec: NoticeSpec, slot: NoticeSlot = CaptureNotices.slot(spec.kind)) {
         if (!canPost(context)) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        runCatching { manager.notify(id(CaptureNotices.slot(spec.kind)), build(context, spec)) }
+        runCatching { manager.notify(id(slot), build(context, spec)) }
     }
 
     fun cancel(context: Context, slot: NoticeSlot) {
         runCatching { context.getSystemService(NotificationManager::class.java)?.cancel(id(slot)) }
     }
 
-    /** "Recording not saved": under a second, or no words in it. */
-    fun notSaved(context: Context) = post(context.applicationContext, CaptureNotices.notSaved())
-
-    fun saved(context: Context, fileName: String) = post(context.applicationContext, CaptureNotices.saved(fileName))
+    /** Posts the result [spec] of an earlier recording apart from the card, which a new recording holds. */
+    fun postBesideCard(context: Context, spec: NoticeSpec) =
+        post(context.applicationContext, CaptureNotices.besideCard(spec), NoticeSlot.RESULT)
 
     /** The safety limit ended a recording and saved it (spec, edge case 4). */
     fun limitReached(context: Context) = post(context.applicationContext, CaptureNotices.limitReached())

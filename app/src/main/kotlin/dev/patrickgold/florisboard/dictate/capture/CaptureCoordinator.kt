@@ -22,6 +22,7 @@ import dev.patrickgold.florisboard.R
 import dev.patrickgold.florisboard.app.FlorisPreferenceStore
 import dev.patrickgold.florisboard.dictate.DictateController
 import dev.patrickgold.florisboard.dictate.capture.recording.CaptureMode
+import dev.patrickgold.florisboard.dictate.capture.recording.CaptureNotices
 import dev.patrickgold.florisboard.dictate.capture.recording.CaptureRules
 import dev.patrickgold.florisboard.dictate.capture.recording.CaptureState
 import dev.patrickgold.florisboard.dictate.capture.recording.ForegroundStart
@@ -103,6 +104,12 @@ object CaptureCoordinator {
     /** The audio session of the recorder upstream opened for this session; 0 when unknown. */
     @Volatile var recorderSessionId: Int = 0
         private set
+
+    /** The session ended with a notice on the recording card that outlives the service. */
+    @Volatile private var cardStays = false
+
+    /** Whether the service leaves the card in place when it leaves the foreground. Reading it clears it. */
+    internal fun takeCardStays(): Boolean = cardStays.also { cardStays = false }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -194,17 +201,19 @@ object CaptureCoordinator {
         }
 
         val staged = stage(appContext, audioFile)
+        val keep = staged != null && !CaptureRules.isTooShort(staged.length() - PartialRecording.HEADER_BYTES)
         // Upstream still shows the recording; nothing is captured any more, so this only ends its state.
         DictateController.cancelRecording()
+        // The card says what comes next before the session ends, so nothing posted after the end is overwritten.
+        CaptureNotifications.post(
+            appContext,
+            if (keep) CaptureNotices.handedOver(elapsedMs) else CaptureNotices.notSaved(),
+        )
+        cardStays = true
         end(appContext)
-        if (staged == null) {
-            CaptureNotifications.notSaved(appContext)
-            return true
-        }
-        val pcmBytes = staged.length() - PartialRecording.HEADER_BYTES
-        if (CaptureRules.isTooShort(pcmBytes)) {
-            staged.delete()
-            CaptureNotifications.notSaved(appContext)
+        if (staged == null || !keep) {
+            staged?.delete()
+            CaptureStatusNotifier.notSaved()
             return true
         }
         if (limit) CaptureNotifications.limitReached(appContext)
@@ -284,6 +293,7 @@ object CaptureCoordinator {
                 }
                 recorderOpened = false
                 recorderSessionId = 0
+                cardStays = false
                 _state.value = CaptureState.Starting(mode, now())
                 _foregroundStart.value = ForegroundStart.PENDING
                 if (!VoiceNoteCaptureService.start(context, mode)) {
