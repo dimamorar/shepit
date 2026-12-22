@@ -62,6 +62,7 @@ import dev.patrickgold.florisboard.dictate.capture.ui.notes.NotesIcon
 import dev.patrickgold.florisboard.dictate.capture.ui.notes.NotesIconImage
 import dev.patrickgold.florisboard.dictate.capture.ui.notes.VoiceNotesSystem
 import dev.patrickgold.florisboard.dictate.capture.ui.notes.canPin
+import dev.patrickgold.florisboard.dictate.capture.ui.provider.ProviderSetup
 import dev.patrickgold.florisboard.dictate.capture.ui.theme.ShepitIcons
 import dev.patrickgold.florisboard.dictate.capture.ui.theme.ShepitTheme
 import dev.patrickgold.florisboard.dictate.capture.ui.theme.headlineWithItalic
@@ -141,6 +142,19 @@ fun FirstRunScreen() {
 
     BackHandler(enabled = FirstRun.handlesBack(progress)) { move(FirstRun.back(progress)) }
 
+    val keyDraft = remember { KeyDraft() }
+    // A key still being checked, or typed and never confirmed, is saved on the way out of the step: "Next"
+    // must not lose it. A wrong one shows on the first recording, as any key that stops working does.
+    val onNext = {
+        val pending = keyDraft.toSave()
+        if (progress.at == FirstRunStep.PROVIDER && pending != null) {
+            ProviderSetup.saveInBackground(pending.providerId, pending.key)
+            move(FirstRun.next(progress, facts.copy(providerReady = true)))
+        } else {
+            move(FirstRun.next(progress, facts))
+        }
+    }
+
     val colors = ShepitTheme.colors
     when (val screen = FirstRun.screen(progress, facts)) {
         FirstRunView.Welcome -> Scaffold(
@@ -193,7 +207,7 @@ fun FirstRunScreen() {
             bottomBar = {
                 StepFooter(
                     primary = stringRes(if (screen.last) R.string.shepit_first_run_done else R.string.shepit_first_run_next),
-                    onPrimary = { move(FirstRun.next(progress, facts)) },
+                    onPrimary = onNext,
                     // A step whose question is answered has nothing to skip; the line keeps its place.
                     secondary = when {
                         screen.done -> null
@@ -216,7 +230,7 @@ fun FirstRunScreen() {
                 when (screen.step) {
                     FirstRunStep.KEYBOARD -> KeyboardStep(stepLabel, facts)
                     FirstRunStep.PERMISSIONS -> PermissionsStep(stepLabel, facts, onAnswered = { permissionAnswers++ })
-                    FirstRunStep.PROVIDER -> ProviderStep(stepLabel)
+                    FirstRunStep.PROVIDER -> ProviderStep(stepLabel, keyDraft)
                     FirstRunStep.FOLDER -> FolderStep(stepLabel, folder, inspected)
                     FirstRunStep.QUICK_LAUNCH -> QuickLaunchStep(stepLabel, facts)
                 }

@@ -32,12 +32,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -84,6 +84,9 @@ import dev.patrickgold.florisboard.dictate.capture.ui.notes.VoiceNotesSystem
 import dev.patrickgold.florisboard.dictate.capture.ui.notes.folderLabelText
 import dev.patrickgold.florisboard.dictate.capture.ui.notes.requestAddTile
 import dev.patrickgold.florisboard.dictate.capture.ui.notes.requestPin
+import dev.patrickgold.florisboard.dictate.capture.ui.provider.ProviderPicker
+import dev.patrickgold.florisboard.dictate.capture.ui.provider.ProviderPlaque
+import dev.patrickgold.florisboard.dictate.capture.ui.provider.ProviderSetup
 import dev.patrickgold.florisboard.dictate.capture.ui.theme.ShepitIcon
 import dev.patrickgold.florisboard.dictate.capture.ui.theme.ShepitIcons
 import dev.patrickgold.florisboard.dictate.capture.ui.theme.ShepitTheme
@@ -299,8 +302,9 @@ fun AskNotificationsOnce() {
 /**
  * Upstream's providers that take a key, its key check and its way of saving a key. The key is checked as soon
  * as it is pasted (or typed and confirmed), with the same authenticated request as upstream's "Test
- * connection" (`OpenAiCompatibleClient.checkCredentials`); only a key that passes is saved and made the active
- * transcription provider, as upstream's setup saves one. Everything else (on-device, Dictate Cloud, a server
+ * connection" (`OpenAiCompatibleClient.checkCredentials`); a key that passes is saved and made the active
+ * transcription provider, as upstream's setup saves one. [draft] tells the screen which key is still on screen,
+ * so "Next" saves it too, unless the provider has refused it. Everything else (on-device, Dictate Cloud, a server
  * of one's own, Azure with its own endpoint) is under "Other ways", upstream's provider settings.
  *
  * Any edit of the field and any other provider supersedes a check still running: it is cancelled, and a
@@ -311,7 +315,7 @@ fun AskNotificationsOnce() {
  * field, and the user pastes again. Only the picked provider is saved.
  */
 @Composable
-internal fun ProviderStep(stepLabel: String) {
+internal fun ProviderStep(stepLabel: String, draft: KeyDraft) {
     val context = LocalContext.current
     val navController = LocalNavController.current
     val scope = rememberCoroutineScope()
@@ -336,6 +340,7 @@ internal fun ProviderStep(stepLabel: String) {
     var key by remember { mutableStateOf("") }
     var works by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
+    var refused by remember { mutableStateOf(false) }
     var checking by remember { mutableStateOf(false) }
     var running by remember { mutableStateOf<Job?>(null) }
     var pasteHint by remember { mutableStateOf<String?>(null) }
@@ -347,6 +352,7 @@ internal fun ProviderStep(stepLabel: String) {
         checking = false
         works = false
         failure = null
+        refused = false
     }
     fun startCheck() {
         val check = KeyCheck.of(preset.id, key) ?: return
@@ -360,9 +366,7 @@ internal fun ProviderStep(stepLabel: String) {
             ensureActive()
             val applies = check.appliesTo(selectedId, key)
             if (applies && outcome == null) {
-                prefs.dictate.providerAccounts.set(prefs.dictate.providerAccounts.get().edit(checked.id) { it.copy(apiKey = check.key) })
-                prefs.dictate.transcriptionProviderId.set(checked.id)
-                if (checked.capabilities.chat) prefs.dictate.rewordingProviderId.set(checked.id)
+                ProviderSetup.save(checked.id, check.key)
                 ensureActive()
                 if (check.appliesTo(selectedId, key)) {
                     works = true
@@ -370,52 +374,55 @@ internal fun ProviderStep(stepLabel: String) {
                 }
             } else if (applies && outcome != null) {
                 failure = outcome.describe(context)
+                refused = (outcome as? DictateApiException)?.kind == DictateApiException.Kind.INVALID_API_KEY
             }
             checking = false
             running = null
         }
     }
 
+    SideEffect { draft.set(preset.id, key, refused) }
+    DisposableEffect(draft) { onDispose { draft.clear() } }
+
     val model = account.transcriptionModel.ifBlank { preset.defaultTranscriptionModel.orEmpty() }
-    Box {
-        OptCard(
-            title = preset.displayName,
-            subtitle = model.ifBlank { null },
-            onClick = { menuOpen = true },
-            onClickLabel = stringRes(R.string.shepit_first_run_provider_choose),
-            leading = { StepPlaque(icon = ShepitIcons.AudioLines) },
-            trailing = {
-                ShepitIcon(
-                    id = ShepitIcons.ChevronDown,
-                    contentDescription = stringRes(R.string.shepit_first_run_provider_choose),
-                    modifier = Modifier.size(20.dp),
-                    tint = ShepitTheme.colors.ink,
-                )
+    OptCard(
+        title = preset.displayName,
+        subtitle = model.ifBlank { null },
+        onClick = { menuOpen = true },
+        onClickLabel = stringRes(R.string.shepit_first_run_provider_choose),
+        leading = { ProviderPlaque(preset.id) },
+        trailing = {
+            ShepitIcon(
+                id = ShepitIcons.ChevronDown,
+                contentDescription = stringRes(R.string.shepit_first_run_provider_choose),
+                modifier = Modifier.size(20.dp),
+                tint = ShepitTheme.colors.ink,
+            )
+        },
+    )
+    if (menuOpen) {
+        ProviderPicker(
+            presets = presets,
+            selectedId = selectedId,
+            modelOf = { accounts.getOrEmpty(it.id).transcriptionModel.ifBlank { it.defaultTranscriptionModel.orEmpty() } },
+            onPick = { option ->
+                menuOpen = false
+                if (option.id != selectedId) {
+                    supersede()
+                    key = ""
+                    pasteHint = null
+                }
+                selectedId = option.id
+                // A provider that already has a key needs nothing more: picking it here makes it active.
+                if (option.id != activeId && accounts.getOrEmpty(option.id).hasKey) {
+                    scope.launch {
+                        prefs.dictate.transcriptionProviderId.set(option.id)
+                        if (option.capabilities.chat) prefs.dictate.rewordingProviderId.set(option.id)
+                    }
+                }
             },
+            onDismiss = { menuOpen = false },
         )
-        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-            presets.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(option.displayName) },
-                    onClick = {
-                        menuOpen = false
-                        if (option.id != selectedId) {
-                            supersede()
-                            key = ""
-                            pasteHint = null
-                        }
-                        selectedId = option.id
-                        // A provider that already has a key needs nothing more: picking it here makes it active.
-                        if (option.id != activeId && accounts.getOrEmpty(option.id).hasKey) {
-                            scope.launch {
-                                prefs.dictate.transcriptionProviderId.set(option.id)
-                                if (option.capabilities.chat) prefs.dictate.rewordingProviderId.set(option.id)
-                            }
-                        }
-                    },
-                )
-            }
-        }
     }
 
     val clipboardEmpty = stringRes(R.string.shepit_first_run_key_clipboard_empty)
@@ -459,7 +466,10 @@ internal fun ProviderStep(stepLabel: String) {
         }
         NotesButton(
             text = stringRes(R.string.shepit_first_run_provider_other),
-            onClick = { navController.navigate(Routes.Settings.DictateProviders) },
+            onClick = {
+                draft.toSave()?.let { ProviderSetup.saveInBackground(it.providerId, it.key) }
+                navController.navigate(Routes.Settings.DictateProviders)
+            },
             small = true,
             container = colors.paper,
         )

@@ -327,3 +327,26 @@ class KeyCheck private constructor(val providerId: String, val key: String) {
             field.trim().takeIf { it.isNotEmpty() }?.let { KeyCheck(providerId, it) }
     }
 }
+
+/**
+ * The key on the provider step that is not saved yet, for the screen around the step: "Next" saves it, so a key
+ * whose check is slow, could not run or was never started is not lost. In memory only, like the field itself.
+ */
+class KeyDraft {
+    private var check: KeyCheck? = null
+    private var refused = false
+
+    /** What the step shows now; [refused] is true once the provider has said this very key is wrong. */
+    fun set(providerId: String, field: String, refused: Boolean) {
+        check = KeyCheck.of(providerId, field)
+        this.refused = refused
+    }
+
+    fun clear() {
+        check = null
+        refused = false
+    }
+
+    /** The key to save when the step is left with "Next"; null when there is none or the provider refused it. */
+    fun toSave(): KeyCheck? = check.takeUnless { refused }
+}

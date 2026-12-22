@@ -385,6 +385,22 @@ class FirstRunModelTest {
         assertFalse("test-key-not-real-1" in check.toString())
     }
 
+    @Test
+    fun `a key still on screen is saved on the way out unless the provider refused it`() {
+        val draft = KeyDraft()
+        assertNull(draft.toSave())
+        draft.set("openrouter", " test-key-not-real-1 ", refused = false)
+        assertEquals("openrouter", draft.toSave()?.providerId)
+        assertEquals("test-key-not-real-1", draft.toSave()?.key)
+        draft.set("openrouter", "test-key-not-real-1", refused = true)
+        assertNull(draft.toSave())
+        draft.set("openrouter", "", refused = false)
+        assertNull(draft.toSave())
+        draft.set("openrouter", "test-key-not-real-1", refused = false)
+        draft.clear()
+        assertNull(draft.toSave())
+    }
+
     // --- Notifications on the home screen -----------------------------------------------------------------
 
     @Test

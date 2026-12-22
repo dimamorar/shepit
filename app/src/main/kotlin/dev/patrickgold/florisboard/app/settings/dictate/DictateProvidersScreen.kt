@@ -1308,6 +1308,11 @@ internal fun ProviderEditorDialog(
         }
     }
 
+    // Shepit: the model list is loaded while the editor is open, so the picker opens filled.
+    dev.patrickgold.florisboard.dictate.capture.ui.provider.PrefetchModels(
+        effectivePreset, apiKey, trustUserCerts, clientCertAlias, cached = cachedModels.isNotEmpty(),
+    ) { cachedModels = it.ids; cachedAudioModels = it.audioIds; cachedTranscriptionModels = it.transcriptionIds }
+
     pickerKind?.let { kind ->
         ModelPickerDialog(
             kind = kind,
