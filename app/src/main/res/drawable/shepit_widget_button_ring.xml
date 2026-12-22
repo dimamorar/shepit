@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Shepit widget: a hairline just inside the edge of the round button's ink disc, so the disc keeps its
-     outline on a dark wallpaper. The renderer tints it; the stroke's own alpha survives the tint. -->
+<!-- Shepit widget: a hairline just inside the edge of the round button's paper and ink discs, so a disc keeps
+     its outline on a wallpaper of its own tone. The renderer tints it; the stroke's own alpha survives the tint. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="76dp"
     android:height="76dp"

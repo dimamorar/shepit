@@ -49,13 +49,13 @@ class WidgetColorsTest {
     }
 
     @Test
-    fun `the round button's glyph reads on its disc, and only the ink disc has the hairline and a dot to show`() {
+    fun `the round button's glyph reads on its disc, and the paper-and-ink discs have a hairline in its colour`() {
         for (disc in ButtonDisc.entries) {
             val scheme = ButtonScheme.of(disc)
             for (look in listOf(WidgetLook.LIGHT, WidgetLook.DARK)) {
                 assertTrue(WidgetPalette.argb(look, scheme.glyph) != WidgetPalette.argb(look, scheme.disc), "$disc $look")
             }
-            assertEquals(disc == ButtonDisc.INK, scheme.ring != null, "$disc")
+            assertEquals(scheme.glyph.takeIf { scheme.followsWallpaper }, scheme.ring, "$disc")
         }
         // The dot is drawn while notes wait for the network, which keeps the ready look: the ink disc.
         val ink = ButtonScheme.of(ButtonDisc.INK)

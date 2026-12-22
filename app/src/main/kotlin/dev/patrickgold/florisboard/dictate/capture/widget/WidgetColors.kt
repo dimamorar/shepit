@@ -92,7 +92,10 @@ data class WidgetScheme(
 data class ButtonScheme(
     val disc: WidgetColor,
     val glyph: WidgetColor,
-    /** A hairline inside the disc's edge, which keeps the ink disc readable on a dark wallpaper; null for none. */
+    /**
+     * A hairline just inside the disc's edge, in the glyph's colour. The paper-and-ink discs have it, so a
+     * dark disc keeps its outline on a dark wallpaper and a light one on a light wallpaper; null for none.
+     */
     val ring: WidgetColor? = null,
     /** The dot for notes that wait for the network. */
     val dot: WidgetColor = WidgetColor.PAPER,
@@ -104,10 +107,10 @@ data class ButtonScheme(
     companion object {
         fun of(disc: ButtonDisc): ButtonScheme = when (disc) {
             ButtonDisc.INK -> ButtonScheme(disc = WidgetColor.INK, glyph = WidgetColor.ON_INK, ring = WidgetColor.ON_INK)
-            ButtonDisc.QUIET -> ButtonScheme(disc = WidgetColor.TONE, glyph = WidgetColor.INK2)
+            ButtonDisc.QUIET -> ButtonScheme(disc = WidgetColor.TONE, glyph = WidgetColor.INK2, ring = WidgetColor.INK2)
             ButtonDisc.EMBER -> ButtonScheme(disc = WidgetColor.ACCENT, glyph = WidgetColor.ON_ACCENT)
             ButtonDisc.AMBER -> ButtonScheme(disc = WidgetColor.WARN_SOFT, glyph = WidgetColor.WARN)
-            ButtonDisc.PAPER -> ButtonScheme(disc = WidgetColor.PAPER, glyph = WidgetColor.INK)
+            ButtonDisc.PAPER -> ButtonScheme(disc = WidgetColor.PAPER, glyph = WidgetColor.INK, ring = WidgetColor.INK)
         }
     }
 }
