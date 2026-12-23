@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shepit: the names Android shows for Shepit's services in its own lists (shepit-dm0). -->
+<resources>
+    <string name="shepit_voice_input_label">Голосовой ввод Shepit</string>
+    <string name="shepit_floating_button_label">Плавающая кнопка Shepit</string>
+</resources>

@@ -94,10 +94,11 @@
         <!-- Dictate floating-overlay accessibility service (issue #88): optional, user-enabled. Detects
              when a text field is focused in any app so the floating dictation button can appear, and
              injects the transcribed text into that field (no InputConnection available from an overlay).
-             Bound only by the system via the BIND_ACCESSIBILITY_SERVICE permission. -->
+             Bound only by the system via the BIND_ACCESSIBILITY_SERVICE permission.
+             Shepit: the label is Shepit's own string, so the accessibility list does not say "Dictate". -->
         <service
             android:name="dev.patrickgold.florisboard.dictate.overlay.DictateAccessibilityService"
-            android:label="@string/dictate__accessibility_service_label"
+            android:label="@string/shepit_floating_button_label"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
             android:foregroundServiceType="microphone"
             android:exported="true">
@@ -173,11 +174,12 @@
         </service>
 
         <!-- Classic voice-input popup (issue #67): most keyboards/apps launch ACTION_RECOGNIZE_SPEECH for
-             their mic button rather than binding the RecognitionService, so this covers the broad case. -->
+             their mic button rather than binding the RecognitionService, so this covers the broad case.
+             Shepit: the label is the app's name, so the app chooser does not say "Dictate". -->
         <activity
             android:name="dev.patrickgold.florisboard.dictate.recognition.RecognitionActivity"
             android:exported="true"
-            android:label="@string/dictate__title"
+            android:label="@string/floris_app_name"
             android:theme="@android:style/Theme.Translucent.NoTitleBar"
             android:excludeFromRecents="true"
             android:noHistory="true">
@@ -188,11 +190,12 @@
         </activity>
 
         <!-- Dictate voice input IME (issue #67): AOSP-lineage keyboards (HeliBoard, OpenBoard, …) switch to
-             the selected voice input method for their mic key. Enable + select this to route them to Dictate. -->
+             the selected voice input method for their mic key. Enable + select this to route them to Dictate.
+             Shepit: the label is Shepit's own string, so the keyboard list does not say "Dictate". -->
         <service
             android:name="dev.patrickgold.florisboard.dictate.recognition.DictateVoiceInputMethodService"
             android:exported="true"
-            android:label="@string/dictate__voice_ime_label"
+            android:label="@string/shepit_voice_input_label"
             android:permission="android.permission.BIND_INPUT_METHOD">
             <intent-filter>
                 <action android:name="android.view.InputMethod" />

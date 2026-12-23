@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shepit: the names Android shows for Shepit's services in its own lists (shepit-dm0). Upstream's
+     strings say "Dictate" there, which reads as the Dictate app from Google Play installed next to
+     Shepit. The manifest points at these instead of editing upstream's translated strings. -->
+<resources>
+    <!-- The voice-only input method, in Settings > Keyboard apps and in the keyboard switcher -->
+    <string name="shepit_voice_input_label">Shepit voice input</string>
+    <!-- The accessibility service behind the floating button, in Settings > Accessibility -->
+    <string name="shepit_floating_button_label">Shepit floating button</string>
+</resources>
