@@ -217,6 +217,9 @@ def prepare(d, apk):
     d.sh("mkdir -p /sdcard/Obsidian/Inbox")
     d.clock("0812")
     log(d.adb("install", "-r", apk, timeout=300).strip())
+    # As a phone that leaves the app unrestricted, which the Voice notes section reports.
+    d.sh("dumpsys deviceidle whitelist +%s" % APP)
+    quiet_system_notifications(d)
     d.home()
 
 
@@ -315,6 +318,7 @@ def quick_launch(d):
         time.sleep(3)
         d.describe("after the widget dialog")
         d.shot("debug-widget-after")
+    tile_first(d)
     d.launch()
     d.describe("back in the app")
     d.shot("first-run-quick-launch-done")
@@ -324,6 +328,24 @@ def quick_launch(d):
             d.tap(n)
             break
     d.wait("New note", timeout=30)
+
+
+def tile_first(d):
+    """Moves Shepit's tile among the first four, where a user would drag it."""
+    spec = "custom(%s)" % TILE
+    tiles = [t for t in d.sh("settings get secure sysui_qs_tiles").strip().split(",") if t and t != spec]
+    log("  tiles: %s" % tiles)
+    d.sh("settings put secure sysui_qs_tiles '%s'" % ",".join(tiles[:2] + [spec] + tiles[2:]))
+    time.sleep(1.5)
+
+
+def quick_settings(d):
+    for _ in range(3):
+        d.sh("cmd statusbar expand-settings")
+        time.sleep(2.5)
+        if d.find("Edit order of Quick Settings", exact=False):
+            return
+    log("  quick settings did not open")
 
 
 def app_home(d):
@@ -363,6 +385,7 @@ def provider(d):
     d.describe("editor, filled")
     d.shot("debug-provider-4")
     fill(d, "Transcription model", MOCK_MODEL)
+    hide_keyboard(d)
     d.describe("editor, model")
     d.shot("debug-provider-5")
     d.tap("OK")
@@ -397,6 +420,11 @@ def fill(d, label, value):
         return
     d.tap(n)
     d.type(value)
+
+
+def hide_keyboard(d):
+    if d.find("Switch input method"):
+        d.back()
 
 
 def record_note(d, seconds, shot=None):
@@ -448,8 +476,7 @@ def shade(d):
     time.sleep(2.5)
     d.shot("notification")
     d.describe("shade")
-    d.sh("cmd statusbar expand-settings")
-    time.sleep(2.5)
+    quick_settings(d)
     d.shot("tile-recording")
     d.describe("quick settings")
     d.sh("cmd statusbar collapse")
@@ -470,8 +497,7 @@ def shade(d):
     d.sh("cmd statusbar click-tile %s" % TILE)
     time.sleep(8)
     d.home()
-    d.sh("cmd statusbar expand-settings")
-    time.sleep(2.5)
+    quick_settings(d)
     d.shot("tile")
     d.describe("quick settings, idle")
     d.sh("cmd statusbar collapse")
@@ -486,28 +512,45 @@ def quiet_system_notifications(d):
             log("  snooze %s: %s" % (key, d.sh("cmd notification snooze --for 7200000 '%s' 2>&1" % key).strip()[:120]))
 
 
-def widgets(d):
+def widget_page(d):
+    """The launcher page the pinned widget landed on: the one after the first."""
     d.home()
+    d.home()
+    d.sh("input swipe %d %d %d %d 250" % (int(d.w * 0.85), d.h // 2, int(d.w * 0.15), d.h // 2))
     time.sleep(2)
-    d.shot("widgets")
-    d.describe("launcher")
-    # The launcher's own picker, for the second widget.
-    d.sh("input swipe %d %d %d %d 1500" % (d.w // 2, int(d.h * 0.45), d.w // 2, int(d.h * 0.45)))
+
+
+def widgets(d):
+    widget_page(d)
+    d.shot("widgets-capsule")
+    d.describe("launcher, second page")
+    # The launcher's own picker, for the card.
+    d.sh("input swipe %d %d %d %d 1500" % (d.w // 2, int(d.h * 0.62), d.w // 2, int(d.h * 0.62)))
     time.sleep(2)
     d.describe("launcher menu")
-    d.shot("debug-launcher-menu")
-    n = d.find("Widgets")
-    if n:
-        d.tap(n)
-        time.sleep(2.5)
-        d.describe("widget picker")
-        d.shot("debug-widget-picker")
-        n = d.find("Shepit") or d.scroll_to("Shepit", swipes=4)
-        d.tap(n)
+    d.tap("Widgets")
+    time.sleep(2.5)
+    d.tap(d.scroll_to("Shepit", swipes=5))
+    time.sleep(1.5)
+    d.swipe_up(0.5)
+    d.describe("picker, Shepit")
+    d.shot("debug-widget-picker-shepit")
+    card = d.find("Last note widget", exact=False) or d.find("Last note")
+    d.tap(card)
+    time.sleep(1.5)
+    d.describe("picker, card chosen")
+    d.shot("debug-widget-picker-card")
+    d.tap("Add")
+    time.sleep(3)
+    d.describe("after adding the card")
+    d.shot("widget-editor")
+    done = d.find("Done")
+    if done:
+        d.tap(done)
         time.sleep(2)
-        d.describe("picker, Shepit")
-        d.shot("debug-widget-picker-shepit")
-    d.home()
+    widget_page(d)
+    d.shot("widgets")
+    d.describe("launcher with both widgets")
 
 
 def keyboard(d):
