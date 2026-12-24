@@ -478,16 +478,13 @@ def shade(d):
     d.shot("tile-recording")
     d.sh("cmd statusbar collapse")
     time.sleep(1.5)
-    # The lock screen, with the recording's card on it. The emulator folds the card; a tap on its
-    # arrow opens it, as Android 16 on a phone shows it from the start.
+    # The lock screen, with the recording's card on it. The emulator shows the card folded; Android 16
+    # on a phone shows it open, with "Save" and "Cancel", as the shade does above.
     d.sh("locksettings set-disabled false")
     d.key("KEYCODE_SLEEP")
     time.sleep(2)
     d.key("KEYCODE_WAKEUP")
     time.sleep(3)
-    d.shot("lock-screen-folded")
-    d.tap_xy(int(d.w * 0.89), int(d.h * 0.268))
-    time.sleep(1.5)
     d.shot("lock-screen")
     d.sh("wm dismiss-keyguard")
     time.sleep(2)
