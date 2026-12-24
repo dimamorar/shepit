@@ -17,7 +17,7 @@ Words used in this repository's docs, tasks and code with a meaning a newcomer w
 | **Sink** | Where a dictation's text is written. `DictationSink` in code. |
 | **Floating button** | Upstream's overlay bubble for dictating while another keyboard is open. It needs the accessibility service. Shepit's capture path does not depend on it. |
 | **Stash** | Upstream's word for ending a recording early while keeping its audio for a resend (`stashRecording`). |
-| **Capture service** | Shepit's planned foreground service that owns a recording independently of the keyboard window (`VoiceNoteCaptureService`). |
+| **Capture service** | Shepit's foreground service that owns a recording independently of the keyboard window (`VoiceNoteCaptureService`). |
 | **FGS** | Foreground service: an Android service the user can see as a notification, allowed to keep running in the background. A microphone FGS has its own start restrictions. |
 | **Wake lock** | A request that keeps the CPU running with the screen off. Different from "keep screen awake", which keeps the display on. |
 | **Trampoline** | A transparent activity that exists only to start something the caller is not allowed to start itself, then finishes at once. |

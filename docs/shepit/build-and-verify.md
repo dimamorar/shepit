@@ -95,6 +95,34 @@ If the key leaks, do the same: anyone holding it can sign an APK that installs o
 
 The application ID is `dev.morar.shepit` (debug build: `dev.morar.shepit.debug`), so Shepit installs next to Dictate from Google Play. Play purchases and Dictate Cloud do not work under this ID.
 
+## Screenshots
+
+The pictures in [README.md](../../README.md) and [guide.md](guide.md) are the published APK running in an emulator, taken by a script, so they can be taken again whenever a screen changes. Nothing in them is drawn or edited; the notes are "transcribed" by a stand-in server with made-up text.
+
+| Piece | What it does |
+|---|---|
+| `.github/workflows/screenshots.yml` | Boots an Android 16 emulator (a Pixel 9 profile, Google APIs image), downloads `shepit.apk` from the `latest-build` release and runs the script. Uploads the PNGs as the artifact `shepit-screenshots`. |
+| `tools/screenshots/capture.py` | Drives the app over `adb` by the texts on its screen: the first run, a folder, the tile and both widgets, three notes over a morning, the shade, the lock screen, the keyboard in the Messages app, then the dark theme. |
+| `tools/screenshots/mock_provider.py` | An OpenAI-compatible server that answers every transcription with the next canned note. The script adds it in the app as "Add your own server". |
+| `tools/screenshots/compose.sh` | Scales the PNGs, rounds their corners and builds the two hero pictures into `docs/shepit/screenshots/`. Needs ImageMagick. |
+
+To refresh the pictures after a change is merged and published:
+
+```sh
+gh workflow run screenshots.yml --repo dimamorar/shepit --ref main
+gh run watch --repo dimamorar/shepit            # about 20 minutes
+gh run download <run-id> --repo dimamorar/shepit -n shepit-screenshots -D /tmp/shepit-shots
+tools/screenshots/compose.sh /tmp/shepit-shots
+```
+
+Look at every picture before committing, then commit `docs/shepit/screenshots/` in the PR that changed the screen, or in one of its own.
+
+The workflow also runs on a pull request that changes the script or the workflow. It takes the published build, not the branch's, so a screen changed in a branch shows in the pictures only after the merge.
+
+What the script arranges that a phone owner would do by hand: the keyboard enabled and the permissions granted over `adb`, the tile moved to the front of Quick Settings, the app exempt from battery optimisation, the clock set so the notes spread over a morning, and the emulator's own notices ("Serial console enabled") snoozed. A scene that fails leaves `fail-<scene>.png` and the texts on screen in the log, and the run goes on. The script reads the screen by its English texts: a renamed button fails its scene, and the script is fixed in the same PR.
+
+Limits: the emulator is not the Pixel 9. Its lock screen folds the recording's card where Android 16 on the phone shows it open, with "Save" and "Cancel". Its microphone hears silence: the waveform on the recording screen is flat, and there is no picture of a dictated text in a field, because the keyboard sends nothing for a recording without speech (a note is sent whatever it holds, so the notes are there). A sound server on the runner did not help: the emulator of this image could not open it (`Could not init 'pa' audio driver`). The pictures show how the screens look, and prove nothing about the microphone, Doze or the lock screen: that is the device run below.
+
 ## Device verification
 
 Anything that depends on the microphone, the screen turning off, the lock screen, the tile or battery optimisation is verified on the Pixel 9 by the owner. The agent cannot run it and does not claim it.

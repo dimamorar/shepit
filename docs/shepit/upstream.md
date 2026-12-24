@@ -41,7 +41,7 @@ Every two to four weeks, or when an upstream fix is wanted.
 
 ### Added: Shepit only
 
-`AGENTS.md`, `CLAUDE.md`, `docs/shepit/`, `mockups/`, `.beads/`, `.github/workflows/ci.yml`, `tools/release-key-setup.sh`.
+`AGENTS.md`, `CLAUDE.md`, `docs/shepit/`, `mockups/`, `.beads/`, `.github/workflows/ci.yml`, `.github/workflows/screenshots.yml`, `tools/release-key-setup.sh`, `tools/screenshots/`.
 
 In the app: code under `app/src/main/kotlin/dev/patrickgold/florisboard/dictate/capture/` and its tests, resources named `shepit_*` (drawables, fonts, colours), and the licence entries `app/src/main/config/libraries/shepit-*.json` and `app/src/main/config/licenses/shepit-*.json`.
 

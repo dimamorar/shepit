@@ -1,0 +1,71 @@
+name: Screenshots
+
+# Takes the pictures of README.md and docs/shepit/guide.md from an emulator: installs the published
+# APK, drives it with tools/screenshots/capture.py and uploads the PNGs as the artifact
+# `shepit-screenshots`. It commits nothing; docs/shepit/build-and-verify.md says how the pictures get
+# into the repository.
+#
+# Actions are pinned to a commit; the comment names the version the commit was tagged with.
+on:
+  workflow_dispatch:
+  # A change to the script proves itself. It still takes the published build, not the branch's.
+  pull_request:
+    paths:
+      - tools/screenshots/**
+      - .github/workflows/screenshots.yml
+
+concurrency:
+  group: screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      # The emulator needs hardware virtualisation, which the runner offers once the device is opened up.
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # The build people install, not one made from this branch: the pictures show what is published.
+      - name: Download the published APK
+        run: curl -fsSL -o shepit.apk https://github.com/dimamorar/shepit/releases/download/latest-build/shepit.apk
+
+      - name: Start the stand-in transcription server
+        run: python3 tools/screenshots/mock_provider.py --port 8089 2> mock_provider.log &
+
+      - name: Take the screenshots
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_9
+          cores: 4
+          ram-size: 4096M
+          disk-size: 6000M
+          disable-animations: false
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: python3 tools/screenshots/capture.py --apk shepit.apk --out out
+
+      - name: Show what the stand-in server was asked
+        if: always()
+        run: cat mock_provider.log || true
+
+      - name: Upload the screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: shepit-screenshots
+          path: out/*.png
+          if-no-files-found: warn
