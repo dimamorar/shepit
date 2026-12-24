@@ -174,6 +174,7 @@ class Device:
         self.key("KEYCODE_HOME")
 
     def shot(self, name):
+        quiet_system_notifications(self)
         path = os.path.join(self.out, name + ".png")
         png = self.adb("exec-out", "screencap -p", binary=True)
         with open(path, "wb") as f:
@@ -331,31 +332,35 @@ def quick_launch(d):
 
 
 def tile_first(d):
-    """Moves Shepit's tile among the first four, where a user would drag it."""
-    spec = "custom(%s)" % TILE
-    tiles = [t for t in d.sh("settings get secure sysui_qs_tiles").strip().split(",") if t and t != spec]
-    log("  tiles: %s" % tiles)
-    d.sh("settings put secure sysui_qs_tiles '%s'" % ",".join(tiles[:2] + [spec] + tiles[2:]))
+    """Moves Shepit's tile to the front of Quick Settings, where a user would drag it."""
+    d.sh("cmd statusbar remove-tile %s" % TILE)
+    time.sleep(1)
+    d.sh("cmd statusbar add-tile %s" % TILE)
     time.sleep(1.5)
+    log("  tiles: %s" % d.sh("settings get secure sysui_qs_tiles").strip()[:160])
 
 
 def quick_settings(d):
-    for _ in range(3):
-        d.sh("cmd statusbar expand-settings")
-        time.sleep(2.5)
-        if d.find("Edit order of Quick Settings", exact=False):
-            return
-    log("  quick settings did not open")
+    d.sh("cmd statusbar collapse")
+    time.sleep(1)
+    d.sh("cmd statusbar expand-settings")
+    time.sleep(3)
 
 
 def app_home(d):
-    """The app's home screen, from wherever the app was left."""
+    """The app's home screen, from wherever the app was left. A running recording is saved."""
     d.launch()
     for _ in range(6):
-        n = d.find("New note")
+        nodes = d.nodes()
+        n = d.find("New note", nodes=nodes)
         if n:
             return n
-        d.back()
+        save = d.find("Save", nodes=nodes)
+        if save:
+            d.tap(save)
+            time.sleep(5)
+        else:
+            d.back()
         d.launch()
     raise Missing("New note")
 
@@ -427,22 +432,17 @@ def hide_keyboard(d):
         d.back()
 
 
-def record_note(d, seconds, shot=None):
+def record_note(d, seconds, shot=None, saved_shot=None):
     """One note from the home screen: "New note", wait, "Save"."""
     app_home(d)
     d.tap("New note")
     time.sleep(seconds)
     if shot:
         d.shot(shot)
-    save = d.find("Save")
-    d.describe("recording")
-    if save:
-        d.tap(save)
-    else:
-        # The screen of a running recording may never go idle enough to be read; the tile stops it too.
-        d.sh("cmd statusbar click-tile %s" % TILE)
-    time.sleep(1.5)
-    d.shot("debug-after-save")
+    d.tap("Save")
+    time.sleep(1.2)
+    if saved_shot:
+        d.shot(saved_shot)
     d.describe("after save")
 
 
@@ -455,47 +455,46 @@ def notes(d):
     record_note(d, 9, shot="recording")
     time.sleep(6)
     d.clock("1105")
-    record_note(d, 5)
-    d.seen("Note saved", timeout=10)
-    d.shot("home-saved")
-    time.sleep(7)
+    record_note(d, 5, saved_shot="home-saved")
+    time.sleep(8)
     d.clock("1107")
     app_home(d)
     d.shot("home")
-    d.describe("home with notes")
     log(d.sh("ls -la /sdcard/Obsidian/Inbox; head -c 600 /sdcard/Obsidian/Inbox/*.md | head -40"))
 
 
 def shade(d):
-    """The shade and the lock screen while a recording runs, then the idle tile."""
-    quiet_system_notifications(d)
+    """The widgets, the shade and the lock screen while a recording runs, then the idle tile."""
+    d.clock("1118")
     app_home(d)
     d.tap("New note")
-    time.sleep(5)
+    time.sleep(6)
+    widget_page(d)
+    d.shot("widgets-recording")
     d.sh("cmd statusbar expand-notifications")
     time.sleep(2.5)
     d.shot("notification")
-    d.describe("shade")
     quick_settings(d)
     d.shot("tile-recording")
-    d.describe("quick settings")
     d.sh("cmd statusbar collapse")
     time.sleep(1.5)
-    # The lock screen, with the recording's card on it.
+    # The lock screen, with the recording's card on it. The emulator folds the card; a tap on its
+    # arrow opens it, as Android 16 on a phone shows it from the start.
     d.sh("locksettings set-disabled false")
     d.key("KEYCODE_SLEEP")
     time.sleep(2)
     d.key("KEYCODE_WAKEUP")
     time.sleep(3)
+    d.shot("lock-screen-folded")
+    d.tap_xy(int(d.w * 0.89), int(d.h * 0.268))
+    time.sleep(1.5)
     d.shot("lock-screen")
-    d.describe("lock screen")
     d.sh("wm dismiss-keyguard")
     time.sleep(2)
     d.sh("input swipe %d %d %d %d 200" % (d.w // 2, int(d.h * 0.9), d.w // 2, int(d.h * 0.3)))
     time.sleep(2)
-    # Stop and save, as a second tap on the tile does.
-    d.sh("cmd statusbar click-tile %s" % TILE)
-    time.sleep(8)
+    app_home(d)
+    time.sleep(6)
     d.home()
     quick_settings(d)
     d.shot("tile")
@@ -507,9 +506,10 @@ def shade(d):
 def quiet_system_notifications(d):
     """Snoozes the emulator's own notices ("Serial console enabled"), which no phone shows."""
     keys = re.findall(r"key=(\S+)", d.sh("dumpsys notification --noredact | grep -E 'NotificationRecord|key='"))
-    for key in sorted(set(keys)):
+    for key in sorted(set(k.rstrip(":") for k in keys)):
         if "|android|" in key or "|com.android.systemui|" in key:
-            log("  snooze %s: %s" % (key, d.sh("cmd notification snooze --for 7200000 '%s' 2>&1" % key).strip()[:120]))
+            d.sh("cmd notification snooze --for 36000000 '%s' > /dev/null 2>&1" % key)
+            time.sleep(0.3)
 
 
 def widget_page(d):
@@ -522,8 +522,6 @@ def widget_page(d):
 
 def widgets(d):
     widget_page(d)
-    d.shot("widgets-capsule")
-    d.describe("launcher, second page")
     # The launcher's own picker, for the card.
     d.sh("input swipe %d %d %d %d 1500" % (d.w // 2, int(d.h * 0.62), d.w // 2, int(d.h * 0.62)))
     time.sleep(2)
@@ -553,26 +551,29 @@ def widgets(d):
     d.describe("launcher with both widgets")
 
 
-def keyboard(d):
+def keyboard(d, suffix=""):
     """The keyboard in another app's text field: idle, dictating, and with the text in the field."""
-    d.clock("1112")
     d.sh("am start -a android.intent.action.SENDTO -d sms:5550100 > /dev/null")
     time.sleep(5)
     d.tap(d.wait("Text message", exact=False))
     time.sleep(2.5)
-    d.wait("Dictate")
-    d.shot("keyboard")
-    d.tap("Dictate")
+    mic = d.wait("Dictate")
+    d.shot("keyboard" + suffix)
+    d.tap(mic)
     time.sleep(5)
-    d.shot("keyboard-recording")
+    d.shot("keyboard-recording" + suffix)
     d.describe("keyboard, recording")
-    stop = d.find("Dictate") or d.find("Stop", exact=False)
-    if stop:
-        d.tap(stop)
-    time.sleep(6)
-    d.shot("keyboard-text")
+    # The key that started the dictation ends it.
+    d.tap_xy(*mic.center)
+    time.sleep(7)
+    d.shot("keyboard-text" + suffix)
     d.describe("keyboard, after")
     d.home()
+
+
+def keyboard_light(d):
+    d.clock("1124")
+    keyboard(d)
 
 
 def voice_notes(d):
@@ -580,14 +581,33 @@ def voice_notes(d):
     d.tap("Voice notes")
     time.sleep(2)
     d.shot("voice-notes")
-    d.describe("voice notes")
-    d.swipe_up()
-    d.shot("voice-notes-lower")
-    d.describe("voice notes, lower")
+    d.tap("Queue is empty", exact=False)
+    time.sleep(2)
+    d.shot("queue")
+    d.describe("queue")
+    d.back()
     d.back()
 
 
-SCENES = [first_run, quick_launch, home_empty, provider, notes, shade, widgets, keyboard, voice_notes]
+def dark(d):
+    """The same surfaces in the system's dark theme."""
+    d.sh("cmd uimode night yes")
+    time.sleep(3)
+    d.clock("1131")
+    app_home(d)
+    time.sleep(1)
+    d.shot("home-dark")
+    d.tap("Voice notes")
+    time.sleep(2)
+    d.shot("voice-notes-dark")
+    d.back()
+    record_note(d, 8, shot="recording-dark")
+    time.sleep(8)
+    keyboard(d, "-dark")
+    d.sh("cmd uimode night no")
+
+
+SCENES = [first_run, quick_launch, home_empty, provider, notes, widgets, shade, keyboard_light, voice_notes, dark]
 
 
 def main():

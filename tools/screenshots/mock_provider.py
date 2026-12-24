@@ -25,6 +25,8 @@ NOTES = [
     "Call Oleg about the contract before Friday and forward the edits to section two.",
     "Groceries for Saturday: oat milk, lemons, coffee beans, and something for dinner.",
     "Book the train to Lviv for the weekend, and ask Marta whether she needs a ride from the station.",
+    "Running ten minutes late, start without me. I will bring the slides.",
+    "Remind me to water the plants on Sunday evening.",
 ]
 
 _next_note = itertools.cycle(NOTES)

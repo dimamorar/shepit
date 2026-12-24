@@ -44,6 +44,20 @@ jobs:
       - name: Start the stand-in transcription server
         run: python3 tools/screenshots/mock_provider.py --port 8089 2> mock_provider.log &
 
+      # The emulator hears silence unless the host has a microphone. This gives it one: a null sink whose
+      # monitor is the default source, with a synthetic voice played into it for as long as the job runs,
+      # so the waveform on the recording screen moves. Without it the pictures are still taken.
+      - name: Give the emulator a voice to hear
+        continue-on-error: true
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq pulseaudio pulseaudio-utils espeak-ng > /dev/null
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=voice
+          pactl set-default-source voice.monitor
+          espeak-ng -v en-us -s 150 -w voice.wav "Idea for the talk. Start with the lock screen. One tap, say the thought, and it is already a file in the vault, before the phone is back in the pocket. Call Oleg about the contract before Friday, and forward the edits to section two."
+          (while true; do paplay --device=voice voice.wav || sleep 5; done) > /dev/null 2>&1 &
+
       - name: Take the screenshots
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
@@ -55,7 +69,7 @@ jobs:
           ram-size: 4096M
           disk-size: 6000M
           disable-animations: false
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none -allow-host-audio
           script: python3 tools/screenshots/capture.py --apk shepit.apk --out out
 
       - name: Show what the stand-in server was asked
