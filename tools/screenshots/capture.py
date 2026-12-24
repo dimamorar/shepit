@@ -296,39 +296,28 @@ def pick_folder(d):
 
 def quick_launch(d):
     """The tile and the widget, from the last step of the first run."""
-    d.describe("before adding the tile")
-    add = [n for n in d.nodes() if n.label == "Add"]
-    log("  'Add' buttons: %s" % add)
-    if add:
-        d.tap(add[0])
+    d.tap("Tile in the shade")
+    time.sleep(2)
+    d.describe("tile dialog")
+    d.shot("debug-tile-dialog")
+    n = d.find("Add tile") or d.find("Add to Quick Settings", exact=False) or d.find("Add")
+    if n:
+        d.tap(n)
         time.sleep(2)
-        d.describe("tile dialog")
-        d.shot("debug-tile-dialog")
-        n = d.find("Add tile") or d.find("Add to Quick Settings", exact=False) or d.find("Add")
-        if n:
-            d.tap(n)
-            time.sleep(2)
     d.describe("after the tile")
-    add = [n for n in d.nodes() if n.label == "Add"]
-    if add:
-        d.tap(add[-1])
-        time.sleep(2.5)
-        d.describe("widget dialog")
-        d.shot("debug-widget-dialog")
-        n = d.find("Add to home screen", exact=False) or d.find("Add automatically", exact=False) or d.find("Add")
-        if n:
-            d.tap(n)
-            time.sleep(3)
-            d.describe("after the widget dialog")
-            d.shot("debug-widget-after")
-    # The widget's editor may be open now, or the launcher.
-    done = d.find("Done")
-    if done:
-        d.shot("widget-editor")
-        d.tap(done)
-        time.sleep(1.5)
+    d.tap("Widget")
+    time.sleep(2.5)
+    d.describe("widget dialog")
+    d.shot("debug-widget-dialog")
+    n = d.find("Add to home screen", exact=False) or d.find("Add automatically", exact=False) or d.find("Add")
+    if n:
+        d.tap(n)
+        time.sleep(3)
+        d.describe("after the widget dialog")
+        d.shot("debug-widget-after")
     d.launch()
     d.describe("back in the app")
+    d.shot("first-run-quick-launch-done")
     for label in ("Done", "I'll add it later", "Next"):
         n = d.find(label)
         if n:
@@ -337,28 +326,38 @@ def quick_launch(d):
     d.wait("New note", timeout=30)
 
 
-def home_empty(d):
+def app_home(d):
+    """The app's home screen, from wherever the app was left."""
     d.launch()
-    d.wait("New note")
+    for _ in range(6):
+        n = d.find("New note")
+        if n:
+            return n
+        d.back()
+        d.launch()
+    raise Missing("New note")
+
+
+def home_empty(d):
+    app_home(d)
     time.sleep(1)
     d.shot("home-empty")
-    d.describe("home")
 
 
 def provider(d):
     """Points the app at mock_provider.py through "Add your own server"."""
-    d.launch()
+    app_home(d)
     d.tap("Provider")
     time.sleep(2)
-    d.describe("provider settings")
-    d.shot("debug-provider-1")
-    n = d.find("Add your own server") or d.scroll_to("Add your own server")
+    d.tap("Add a provider")
+    time.sleep(2)
+    d.describe("add a provider")
     d.shot("debug-provider-2")
-    d.tap(n)
+    d.tap(d.scroll_to("Add your own server"))
     time.sleep(2)
     d.describe("custom server editor")
     d.shot("debug-provider-3")
-    fill(d, "Name", "Whisper at home")
+    fill(d, "Name", "Home server")
     fill(d, "Base URL", MOCK_URL)
     fill(d, "API key", "sk-screenshots")
     d.describe("editor, filled")
@@ -366,14 +365,26 @@ def provider(d):
     fill(d, "Transcription model", MOCK_MODEL)
     d.describe("editor, model")
     d.shot("debug-provider-5")
-    for label in ("Save", "OK", "Add", "Done"):
-        n = d.find(label)
-        if n:
-            d.tap(n)
-            break
+    d.tap("OK")
     time.sleep(2)
     d.describe("after saving")
     d.shot("debug-provider-6")
+    # Make it the active transcription provider.
+    n = d.find("Transcription")
+    if n:
+        d.tap(n)
+        time.sleep(1.5)
+        d.describe("transcription selector")
+        d.shot("debug-provider-7")
+        pick = d.find("Home server")
+        if pick:
+            d.tap(pick)
+            time.sleep(1.5)
+        ok = d.find("OK")
+        if ok:
+            d.tap(ok)
+        d.describe("after choosing")
+        d.shot("debug-provider-8")
 
 
 def fill(d, label, value):
@@ -386,96 +397,154 @@ def fill(d, label, value):
         return
     d.tap(n)
     d.type(value)
-    d.back() if keyboard_shown(d) else None
 
 
-def keyboard_shown(d):
-    return "mInputShown=true" in d.sh("dumpsys input_method | grep mInputShown")
-
-
-def recording(d):
-    """The recording screen of the app, then the shade and the lock screen while it runs."""
-    d.launch()
-    button = d.wait("New note")
-    d.tap(button)
-    time.sleep(7)
-    d.shot("recording")
+def record_note(d, seconds, shot=None):
+    """One note from the home screen: "New note", wait, "Save"."""
+    app_home(d)
+    d.tap("New note")
+    time.sleep(seconds)
+    if shot:
+        d.shot(shot)
+    save = d.find("Save")
     d.describe("recording")
+    if save:
+        d.tap(save)
+    else:
+        # The screen of a running recording may never go idle enough to be read; the tile stops it too.
+        d.sh("cmd statusbar click-tile %s" % TILE)
+    time.sleep(1.5)
+    d.shot("debug-after-save")
+    d.describe("after save")
+
+
+def notes(d):
+    """Three notes over a morning, then the home screen that lists them."""
+    d.clock("0812")
+    record_note(d, 6)
+    time.sleep(6)
+    d.clock("0941")
+    record_note(d, 9, shot="recording")
+    time.sleep(6)
+    d.clock("1105")
+    record_note(d, 5)
+    d.seen("Note saved", timeout=10)
+    d.shot("home-saved")
+    time.sleep(7)
+    d.clock("1107")
+    app_home(d)
+    d.shot("home")
+    d.describe("home with notes")
+    log(d.sh("ls -la /sdcard/Obsidian/Inbox; head -c 600 /sdcard/Obsidian/Inbox/*.md | head -40"))
+
+
+def shade(d):
+    """The shade and the lock screen while a recording runs, then the idle tile."""
+    quiet_system_notifications(d)
+    app_home(d)
+    d.tap("New note")
+    time.sleep(5)
     d.sh("cmd statusbar expand-notifications")
-    time.sleep(2)
+    time.sleep(2.5)
     d.shot("notification")
     d.describe("shade")
     d.sh("cmd statusbar expand-settings")
-    time.sleep(2)
+    time.sleep(2.5)
     d.shot("tile-recording")
     d.describe("quick settings")
     d.sh("cmd statusbar collapse")
-    time.sleep(1)
-    # The lock screen, with the recording's card on it.
-    d.key("KEYCODE_SLEEP")
     time.sleep(1.5)
+    # The lock screen, with the recording's card on it.
+    d.sh("locksettings set-disabled false")
+    d.key("KEYCODE_SLEEP")
+    time.sleep(2)
     d.key("KEYCODE_WAKEUP")
-    time.sleep(2.5)
+    time.sleep(3)
     d.shot("lock-screen")
     d.describe("lock screen")
     d.sh("wm dismiss-keyguard")
-    time.sleep(1.5)
-    d.key("KEYCODE_MENU")
-    time.sleep(1)
+    time.sleep(2)
+    d.sh("input swipe %d %d %d %d 200" % (d.w // 2, int(d.h * 0.9), d.w // 2, int(d.h * 0.3)))
+    time.sleep(2)
     # Stop and save, as a second tap on the tile does.
     d.sh("cmd statusbar click-tile %s" % TILE)
-    time.sleep(6)
-    d.launch()
-    d.shot("debug-after-recording")
-    d.describe("after the recording")
-
-
-def tile(d):
+    time.sleep(8)
     d.home()
     d.sh("cmd statusbar expand-settings")
-    time.sleep(2)
+    time.sleep(2.5)
     d.shot("tile")
     d.describe("quick settings, idle")
     d.sh("cmd statusbar collapse")
     time.sleep(1)
 
 
+def quiet_system_notifications(d):
+    """Snoozes the emulator's own notices ("Serial console enabled"), which no phone shows."""
+    keys = re.findall(r"key=(\S+)", d.sh("dumpsys notification --noredact | grep -E 'NotificationRecord|key='"))
+    for key in sorted(set(keys)):
+        if "|android|" in key or "|com.android.systemui|" in key:
+            log("  snooze %s: %s" % (key, d.sh("cmd notification snooze --for 7200000 '%s' 2>&1" % key).strip()[:120]))
+
+
 def widgets(d):
     d.home()
-    time.sleep(1.5)
+    time.sleep(2)
     d.shot("widgets")
     d.describe("launcher")
-
-
-def keyboard(d):
-    """The keyboard in another app's text field."""
-    log(d.sh("pm list packages | grep -E 'messag|contacts|chrome|keep|docs|dialer|settings' "))
-    d.sh("am start -a android.intent.action.SENDTO -d sms:5550100 > /dev/null")
-    time.sleep(5)
-    d.describe("messages")
-    d.shot("debug-keyboard-1")
-    n = d.find("Text message", exact=False) or d.find("Message", exact=False)
+    # The launcher's own picker, for the second widget.
+    d.sh("input swipe %d %d %d %d 1500" % (d.w // 2, int(d.h * 0.45), d.w // 2, int(d.h * 0.45)))
+    time.sleep(2)
+    d.describe("launcher menu")
+    d.shot("debug-launcher-menu")
+    n = d.find("Widgets")
     if n:
         d.tap(n)
         time.sleep(2.5)
+        d.describe("widget picker")
+        d.shot("debug-widget-picker")
+        n = d.find("Shepit") or d.scroll_to("Shepit", swipes=4)
+        d.tap(n)
+        time.sleep(2)
+        d.describe("picker, Shepit")
+        d.shot("debug-widget-picker-shepit")
+    d.home()
+
+
+def keyboard(d):
+    """The keyboard in another app's text field: idle, dictating, and with the text in the field."""
+    d.clock("1112")
+    d.sh("am start -a android.intent.action.SENDTO -d sms:5550100 > /dev/null")
+    time.sleep(5)
+    d.tap(d.wait("Text message", exact=False))
+    time.sleep(2.5)
+    d.wait("Dictate")
     d.shot("keyboard")
-    d.describe("keyboard")
+    d.tap("Dictate")
+    time.sleep(5)
+    d.shot("keyboard-recording")
+    d.describe("keyboard, recording")
+    stop = d.find("Dictate") or d.find("Stop", exact=False)
+    if stop:
+        d.tap(stop)
+    time.sleep(6)
+    d.shot("keyboard-text")
+    d.describe("keyboard, after")
     d.home()
 
 
 def voice_notes(d):
-    d.launch()
+    app_home(d)
     d.tap("Voice notes")
     time.sleep(2)
     d.shot("voice-notes")
     d.describe("voice notes")
     d.swipe_up()
-    d.shot("voice-notes-2")
+    d.shot("voice-notes-lower")
     d.describe("voice notes, lower")
     d.back()
 
 
-SCENES = [first_run, quick_launch, home_empty, provider, recording, tile, widgets, keyboard, voice_notes]
+SCENES = [first_run, quick_launch, home_empty, provider, notes, shade, widgets, keyboard, voice_notes]
 
 
 def main():
