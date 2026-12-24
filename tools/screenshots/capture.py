@@ -212,6 +212,8 @@ def prepare(d, apk):
     d.sh("settings put secure immersive_mode_confirmations confirmed")
     d.sh("settings put global heads_up_notifications_enabled 0")
     d.sh("cmd uimode night no")
+    # The emulator has a hardware keyboard, which would keep the on-screen one away.
+    d.sh("settings put secure show_ime_with_hard_keyboard 1")
     d.sh("mkdir -p /sdcard/Obsidian/Inbox")
     d.clock("0812")
     log(d.adb("install", "-r", apk, timeout=300).strip())
@@ -244,14 +246,14 @@ def first_run(d):
     d.tap("Next")
 
     # Step 3: the provider. Skipped here; the stand-in server is added afterwards.
-    d.wait("Choose a provider", exact=False)
+    d.wait("Who will transcribe")
     d.shot("first-run-provider")
     d.tap("Skip")
 
     # Step 4: the folder.
     d.wait("No folder chosen")
     d.shot("first-run-folder")
-    d.tap("Choose")
+    d.tap("No folder chosen")
     pick_folder(d)
     d.wait("Writable", timeout=30, exact=False)
     time.sleep(1.0)
