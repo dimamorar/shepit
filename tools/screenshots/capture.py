@@ -85,18 +85,18 @@ class Device:
 
     def nodes(self):
         """Every node of the windows on screen. Empty when the screen never goes idle."""
-        for _ in range(3):
-            raw = self.adb("exec-out", "uiautomator dump --windows /dev/tty", timeout=60)
-            start, end = raw.find("<?xml"), raw.rfind("</hierarchy>")
-            if start < 0 or end < 0:
-                raw = self.adb("exec-out", "uiautomator dump /dev/tty", timeout=60)
-                start, end = raw.find("<?xml"), raw.rfind("</hierarchy>")
-            if start >= 0 and end >= 0:
+        for attempt in range(3):
+            said = self.sh("uiautomator dump --windows /sdcard/window_dump.xml 2>&1", timeout=60)
+            if "dumped" not in said:
+                said = self.sh("uiautomator dump /sdcard/window_dump.xml 2>&1", timeout=60)
+            if "dumped" in said:
+                raw = self.sh("cat /sdcard/window_dump.xml", timeout=60)
                 try:
-                    root = ET.fromstring(raw[start:end + len("</hierarchy>")])
-                    return [Node(el) for el in root.iter("node")]
-                except ET.ParseError:
-                    pass
+                    return [Node(el) for el in ET.fromstring(raw).iter("node")]
+                except ET.ParseError as error:
+                    log("  dump not parsed: %r" % error)
+            elif attempt == 2:
+                log("  no dump: %s" % said.strip()[:200])
             time.sleep(1)
         return []
 
@@ -208,7 +208,6 @@ def prepare(d, apk):
     d.adb("wait-for-device")
     d.sh("settings put global auto_time 0")
     d.sh("settings put global auto_time_zone 0")
-    d.sh("setprop persist.sys.timezone Europe/Kyiv")
     d.sh("settings put system time_12_24 24")
     d.sh("settings put secure immersive_mode_confirmations confirmed")
     d.sh("settings put global heads_up_notifications_enabled 0")
