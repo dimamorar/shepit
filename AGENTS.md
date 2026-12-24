@@ -10,7 +10,7 @@ Tasks: Beads, prefix `shepit-`; the owner reads them on `https://work.morar.dev/
 - A file that exists upstream, or an upstream merge: `docs/shepit/upstream.md`.
 - Foreground services, the lock screen, the tile, or a choice of provider or test service: `docs/shepit/research.md`.
 - Anything the user sees: a screen, the tile, the notification, the widget, a colour, an icon. `docs/shepit/ui.md` says what each surface allows and what the owner approved; a new look is mocked and approved before it is built.
-- Building, CI, or handing a build to the owner: `docs/shepit/build-and-verify.md`.
+- Building, CI, the screenshots in the README, or handing a build to the owner: `docs/shepit/build-and-verify.md`.
 - An unfamiliar term: `docs/shepit/glossary.md`.
 
 ## Commands
@@ -28,6 +28,7 @@ JDK 21 and an Android SDK; NDK and CMake versions in `gradle/tools.versions.toml
 - New logic has unit tests. Keep it in plain Kotlin, free of Android types, so it can.
 - Behaviour that depends on the microphone, screen-off, the lock screen or the tile: a device checklist is in the Beads task, and the task says "device run pending" until the owner confirms.
 - Every upstream file the PR edits is in the ledger in `docs/shepit/upstream.md`.
+- Behaviour a user meets that `README.md` or `docs/shepit/guide.md` describes is described there as it now is.
 - The agent merges its own PR once CI is green (owner, 2026-12-20), then hands the task over as `ready_to_review`.
 
 ## Constraints

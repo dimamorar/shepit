@@ -100,9 +100,6 @@ class Device:
             time.sleep(1)
         return []
 
-    def texts(self):
-        return [n.label for n in self.nodes() if n.label]
-
     def describe(self, note=""):
         seen = []
         for n in self.nodes():
@@ -127,12 +124,6 @@ class Device:
             time.sleep(0.7)
         self.describe("waited for %r" % label)
         raise Missing(label)
-
-    def seen(self, label, timeout=4, exact=True):
-        try:
-            return self.wait(label, timeout, exact)
-        except Missing:
-            return None
 
     def tap(self, target, timeout=25, exact=True):
         n = target if isinstance(target, Node) else self.wait(target, timeout, exact)
@@ -237,7 +228,6 @@ def first_run(d):
     d.sh("ime enable %s" % IME)
     d.sh("ime set %s" % IME)
     time.sleep(1.5)
-    d.describe("keyboard step, enabled")
     d.tap("Next")
 
     # Step 2: the permissions.
@@ -246,7 +236,6 @@ def first_run(d):
     d.sh("pm grant %s android.permission.RECORD_AUDIO" % APP)
     d.sh("pm grant %s android.permission.POST_NOTIFICATIONS" % APP)
     time.sleep(1.0)
-    d.describe("permissions step, granted")
     d.tap("Next")
 
     # Step 3: the provider. Skipped here; the stand-in server is added afterwards.
@@ -267,33 +256,23 @@ def first_run(d):
     # Step 5: the tile and the widget.
     d.wait("Tile in the shade", exact=False)
     d.shot("first-run-quick-launch")
-    d.describe("quick launch")
 
 
 def pick_folder(d):
     """Android's folder picker: storage root, Obsidian, Inbox, "Use this folder", "Allow"."""
     time.sleep(3)
-    d.describe("folder picker")
-    d.shot("debug-picker-1")
     if not d.find("Obsidian"):
-        roots = d.find("Show roots")
-        if roots:
-            d.tap(roots)
-            time.sleep(1.5)
-            d.describe("picker roots")
-            model = d.sh("getprop ro.product.model").strip()
-            target = d.find(model) or d.find("sdk_gphone", exact=False) or d.find("Android SDK", exact=False)
-            if target:
-                d.tap(target)
-                time.sleep(1.5)
+        # The picker opened somewhere else: go to the storage root through its drawer.
+        d.tap("Show roots")
+        time.sleep(1.5)
+        d.tap(d.sh("getprop ro.product.model").strip())
+        time.sleep(1.5)
     d.tap("Obsidian")
     time.sleep(1.5)
     d.tap("Inbox")
     time.sleep(1.5)
-    d.describe("inside Inbox")
     d.tap("Use this folder", exact=False)
     time.sleep(1.5)
-    d.describe("picker consent")
     d.tap("Allow")
     time.sleep(2)
 
@@ -302,32 +281,17 @@ def quick_launch(d):
     """The tile and the widget, from the last step of the first run."""
     d.tap("Tile in the shade")
     time.sleep(2)
-    d.describe("tile dialog")
-    d.shot("debug-tile-dialog")
-    n = d.find("Add tile") or d.find("Add to Quick Settings", exact=False) or d.find("Add")
-    if n:
-        d.tap(n)
-        time.sleep(2)
-    d.describe("after the tile")
+    d.tap("Add tile")
+    time.sleep(2)
     d.tap("Widget")
     time.sleep(2.5)
-    d.describe("widget dialog")
-    d.shot("debug-widget-dialog")
-    n = d.find("Add to home screen", exact=False) or d.find("Add automatically", exact=False) or d.find("Add")
-    if n:
-        d.tap(n)
-        time.sleep(3)
-        d.describe("after the widget dialog")
-        d.shot("debug-widget-after")
+    d.tap("Add to home screen")
+    time.sleep(3)
     tile_first(d)
     d.launch()
-    d.describe("back in the app")
+    d.wait("Done")
     d.shot("first-run-quick-launch-done")
-    for label in ("Done", "I'll add it later", "Next"):
-        n = d.find(label)
-        if n:
-            d.tap(n)
-            break
+    d.tap("Done")
     d.wait("New note", timeout=30)
 
 
@@ -337,10 +301,10 @@ def tile_first(d):
     time.sleep(1)
     d.sh("cmd statusbar add-tile %s" % TILE)
     time.sleep(1.5)
-    log("  tiles: %s" % d.sh("settings get secure sysui_qs_tiles").strip()[:160])
 
 
 def quick_settings(d):
+    # Collapsed first: a shade that is on its way down ignores the request to open.
     d.sh("cmd statusbar collapse")
     time.sleep(1)
     d.sh("cmd statusbar expand-settings")
@@ -365,12 +329,6 @@ def app_home(d):
     raise Missing("New note")
 
 
-def home_empty(d):
-    app_home(d)
-    time.sleep(1)
-    d.shot("home-empty")
-
-
 def provider(d):
     """Points the app at mock_provider.py through "Add your own server"."""
     app_home(d)
@@ -378,52 +336,26 @@ def provider(d):
     time.sleep(2)
     d.tap("Add a provider")
     time.sleep(2)
-    d.describe("add a provider")
-    d.shot("debug-provider-2")
     d.tap(d.scroll_to("Add your own server"))
     time.sleep(2)
-    d.describe("custom server editor")
-    d.shot("debug-provider-3")
     fill(d, "Name", "Home server")
     fill(d, "Base URL", MOCK_URL)
     fill(d, "API key", "sk-screenshots")
-    d.describe("editor, filled")
-    d.shot("debug-provider-4")
     fill(d, "Transcription model", MOCK_MODEL)
     hide_keyboard(d)
-    d.describe("editor, model")
-    d.shot("debug-provider-5")
     d.tap("OK")
     time.sleep(2)
-    d.describe("after saving")
-    d.shot("debug-provider-6")
-    # Make it the active transcription provider.
-    n = d.find("Transcription")
-    if n:
-        d.tap(n)
-        time.sleep(1.5)
-        d.describe("transcription selector")
-        d.shot("debug-provider-7")
-        pick = d.find("Home server")
-        if pick:
-            d.tap(pick)
-            time.sleep(1.5)
-        ok = d.find("OK")
-        if ok:
-            d.tap(ok)
-        d.describe("after choosing")
-        d.shot("debug-provider-8")
+    # Make it the active transcription provider: the first row of the screen.
+    d.tap("Transcription")
+    time.sleep(1.5)
+    d.tap("Home server")
+    time.sleep(1.5)
+    d.tap("OK")
+    time.sleep(1.5)
 
 
 def fill(d, label, value):
-    n = d.find(label)
-    if not n:
-        d.swipe_up(0.2)
-        n = d.find(label)
-    if not n:
-        log("  no field %r" % label)
-        return
-    d.tap(n)
+    d.tap(label)
     d.type(value)
 
 
@@ -443,7 +375,6 @@ def record_note(d, seconds, shot=None, saved_shot=None):
     time.sleep(1.2)
     if saved_shot:
         d.shot(saved_shot)
-    d.describe("after save")
 
 
 def notes(d):
@@ -460,7 +391,8 @@ def notes(d):
     d.clock("1107")
     app_home(d)
     d.shot("home")
-    log(d.sh("ls -la /sdcard/Obsidian/Inbox; head -c 600 /sdcard/Obsidian/Inbox/*.md | head -40"))
+    # The files themselves, for the log: the pictures show the app's own copy of the notes.
+    log(d.sh("head -c 400 /sdcard/Obsidian/Inbox/*.md"))
 
 
 def shade(d):
@@ -495,7 +427,6 @@ def shade(d):
     d.home()
     quick_settings(d)
     d.shot("tile")
-    d.describe("quick settings, idle")
     d.sh("cmd statusbar collapse")
     time.sleep(1)
 
@@ -522,34 +453,29 @@ def widgets(d):
     # The launcher's own picker, for the card.
     d.sh("input swipe %d %d %d %d 1500" % (d.w // 2, int(d.h * 0.62), d.w // 2, int(d.h * 0.62)))
     time.sleep(2)
-    d.describe("launcher menu")
     d.tap("Widgets")
     time.sleep(2.5)
     d.tap(d.scroll_to("Shepit", swipes=5))
     time.sleep(1.5)
     d.swipe_up(0.5)
-    d.describe("picker, Shepit")
-    d.shot("debug-widget-picker-shepit")
-    card = d.find("Last note widget", exact=False) or d.find("Last note")
-    d.tap(card)
+    d.tap("Last note widget", exact=False)
     time.sleep(1.5)
-    d.describe("picker, card chosen")
-    d.shot("debug-widget-picker-card")
     d.tap("Add")
-    time.sleep(3)
-    d.describe("after adding the card")
+    # The launcher places the card and opens its settings.
+    d.wait("As wallpaper")
     d.shot("widget-editor")
-    done = d.find("Done")
-    if done:
-        d.tap(done)
-        time.sleep(2)
+    d.tap("Done")
+    time.sleep(2)
     widget_page(d)
     d.shot("widgets")
-    d.describe("launcher with both widgets")
 
 
 def keyboard(d, suffix=""):
-    """The keyboard in another app's text field: idle, dictating, and with the text in the field."""
+    """The keyboard in another app's text field, idle and dictating.
+
+    The emulator's microphone hears silence, and the keyboard sends nothing for a recording with no
+    speech in it, so there is no picture of the dictated text in the field.
+    """
     d.sh("am start -a android.intent.action.SENDTO -d sms:5550100 > /dev/null")
     time.sleep(5)
     d.tap(d.wait("Text message", exact=False))
@@ -559,12 +485,7 @@ def keyboard(d, suffix=""):
     d.tap(mic)
     time.sleep(5)
     d.shot("keyboard-recording" + suffix)
-    d.describe("keyboard, recording")
-    # The key that started the dictation ends it.
-    d.tap_xy(*mic.center)
-    time.sleep(7)
-    d.shot("keyboard-text" + suffix)
-    d.describe("keyboard, after")
+    d.tap("Cancel recording")
     d.home()
 
 
@@ -578,10 +499,9 @@ def voice_notes(d):
     d.tap("Voice notes")
     time.sleep(2)
     d.shot("voice-notes")
-    d.tap("Queue is empty", exact=False)
+    d.tap("Queue is empty")
     time.sleep(2)
     d.shot("queue")
-    d.describe("queue")
     d.back()
     d.back()
 
@@ -604,7 +524,7 @@ def dark(d):
     d.sh("cmd uimode night no")
 
 
-SCENES = [first_run, quick_launch, home_empty, provider, notes, widgets, shade, keyboard_light, voice_notes, dark]
+SCENES = [first_run, quick_launch, provider, notes, widgets, shade, keyboard_light, voice_notes, dark]
 
 
 def main():
@@ -624,7 +544,6 @@ def main():
             failed.append(scene.__name__)
             log("!! %s failed: %r" % (scene.__name__, error))
             d.shot("fail-" + scene.__name__)
-            d.describe("at the failure")
     if failed:
         log("failed scenes: %s" % ", ".join(failed))
         sys.exit(1)
