@@ -22,7 +22,7 @@ MODEL = "whisper-1"
 NOTES = [
     "Idea for the talk: start with the lock screen. One tap, say the thought, and it is "
     "already a file in the vault before the phone is back in the pocket.",
-    "Call Oleg about the contract before Friday and forward the edits to section two.",
+    "Call Taras about the contract before Friday and forward the edits to section two.",
     "Groceries for Saturday: oat milk, lemons, coffee beans, and something for dinner.",
     "Book the train to Lviv for the weekend, and ask Marta whether she needs a ride from the station.",
     "Running ten minutes late, start without me. I will bring the slides.",
