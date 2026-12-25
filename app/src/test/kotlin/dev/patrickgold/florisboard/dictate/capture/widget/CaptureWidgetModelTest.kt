@@ -25,7 +25,7 @@ import kotlin.test.assertNull
 /** Mockup 04, "Sizes and states": one test per row and size, then setup and the editor's two settings. */
 class CaptureWidgetModelTest {
 
-    private val note = WidgetNote("Call Oleg about the contract", capturedAtMillis = 1_766_241_120_000L, zoneId = "Europe/Kyiv")
+    private val note = WidgetNote("Call Taras about the contract", capturedAtMillis = 1_766_241_120_000L, zoneId = "Europe/Kyiv")
     private val noteTime = CardTrailing.NoteTime(note.capturedAtMillis, note.zoneId)
 
     private fun inputs(
@@ -271,7 +271,7 @@ class CaptureWidgetModelTest {
             CardModel(
                 tone = WidgetTone.PAPER,
                 header = CardHeader(CardTitle.APP, noteTime),
-                body = CardBody.Note("Call Oleg about the contract"),
+                body = CardBody.Note("Call Taras about the contract"),
                 action = WidgetAction.NEW_NOTE,
                 buttonGlyph = WidgetGlyph.MIC,
                 tap = WidgetTap.TRAMPOLINE,

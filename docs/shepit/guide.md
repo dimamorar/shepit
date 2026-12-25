@@ -93,7 +93,7 @@ captured: 2026-12-24
 created_at: 2026-12-24T09:41:07+02:00
 ---
 
-Call Oleg about the contract before Friday and forward the edits to section two.
+Call Taras about the contract before Friday and forward the edits to section two.
 ```
 
 Shepit only ever adds files. It does not read the folder, and never changes or deletes a file in it, so whatever syncs your vault keeps working unchanged. The home screen and the card widget show recent notes from the app's own copy of the last 20.

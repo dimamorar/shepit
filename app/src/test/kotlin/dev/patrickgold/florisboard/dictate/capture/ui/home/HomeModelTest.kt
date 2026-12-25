@@ -183,7 +183,7 @@ class HomeModelTest {
     @Test
     fun `transcribing, the new note is first in the list, and the next one can be recorded`() {
         val queue = listOf(item(1, VoiceNoteState.TRANSCRIBING, at = now.minusMinutes(1)))
-        val recent = listOf(note(7, queueItemId = 0, at = now.minusMinutes(10), text = "Call Oleg"))
+        val recent = listOf(note(7, queueItemId = 0, at = now.minusMinutes(10), text = "Call Taras"))
         val m = model(queue = queue, recent = recent)
         assertEquals(ShepitState.TRANSCRIBING, m.state)
         assertEquals(HomeHeadline.TRANSCRIBING, m.headline)
@@ -191,7 +191,7 @@ class HomeModelTest {
         assertEquals(HomeButton.NEW_NOTE, m.button)
         assertEquals(listOf(HomeNoteStatus.TRANSCRIBING, HomeNoteStatus.SAVED), m.today.map { it.status })
         assertNull(m.today.first().text)
-        assertEquals("Call Oleg", m.today.last().text)
+        assertEquals("Call Taras", m.today.last().text)
     }
 
     @Test
