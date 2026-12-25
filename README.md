@@ -9,6 +9,9 @@
 A voice keyboard for Android. Dictate into any app, or tap once on the lock screen,
 say the thought, and find it as a Markdown note in your Obsidian vault.
 
+Free and open source: an alternative to [Wispr Flow](https://wisprflow.ai)
+that runs on your own API key or on a model on the phone.
+
 [![CI](https://github.com/dimamorar/shepit/actions/workflows/ci.yml/badge.svg)](https://github.com/dimamorar/shepit/actions/workflows/ci.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-17160F)](LICENSE)
 [![Android 8.0+](https://img.shields.io/badge/Android-8.0%2B-17160F)](#install)
@@ -16,6 +19,7 @@ say the thought, and find it as a Markdown note in your Obsidian vault.
 [**Download the APK**](https://github.com/dimamorar/shepit/releases/download/latest-build/shepit.apk) ·
 [User guide](docs/shepit/guide.md) ·
 [How a note is made](#how-a-note-is-made) ·
+[Shepit and Wispr Flow](#shepit-and-wispr-flow) ·
 [Build from source](#build-from-source)
 
 <picture>
@@ -114,6 +118,23 @@ Shepit is built on [Dictate Keyboard](https://github.com/DevEmperor/DictateKeybo
 - a floating dictation button for use over another keyboard, and a system voice-input service that other keyboards can call.
 
 Upstream's [README](https://github.com/DevEmperor/DictateKeyboard#readme) describes these in detail. What Shepit adds on top is the recording that survives a hidden keyboard and a dark screen, the tile, the widgets, the notes folder with its queue, and its own home screen, first run and look.
+
+## Shepit and Wispr Flow
+
+[Wispr Flow](https://wisprflow.ai) is a popular app for the same job: speak, and clean text appears in whatever app you are in. Shepit does that on Android and is built the other way round: the code is open, there is no account, and no service of Shepit's stands between you and the model.
+
+| | Shepit | Wispr Flow |
+|---|---|---|
+| Price | Free. You pay your provider for what you use, or nothing with an on-device model | A free plan with a weekly word allowance, and a subscription for unlimited dictation |
+| Source | Open, Apache 2.0 | Closed |
+| Who transcribes | The provider you choose, a server of your own, or a model on the phone | Wispr |
+| Voice notes | Markdown files in a folder of yours, such as an Obsidian vault | Its own Notetaker, for meetings and voice memos |
+| Runs on | Android | Mac, Windows, Linux, iPhone, iPad and Android |
+| Before the first word | An API key, a server address or a model download | No provider to choose |
+
+Take Wispr Flow for one polished app on every device, with no provider to pick. Take Shepit to read the code, keep notes as files of your own and decide who hears your voice.
+
+Shepit is not affiliated with Wispr. The right-hand column is from [Wispr's own pages](https://wisprflow.ai/pricing) as they were in December 2026.
 
 ## Privacy
 
