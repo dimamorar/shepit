@@ -8,7 +8,7 @@
     <string name="shepit_widget_card_description">The last note, the queue and a button for a new note</string>
     <!-- The picker's preview only: a sample folder and note -->
     <string name="shepit_widget_preview_folder" translatable="false">Inbox</string>
-    <string name="shepit_widget_preview_note">Call Oleg about the contract before Friday and send the edits to the second section.</string>
+    <string name="shepit_widget_preview_note">Call Taras about the contract before Friday and send the edits to the second section.</string>
 
     <!-- 2×1 capsule (mockup 04) -->
     <string name="shepit_widget_note">Note</string>

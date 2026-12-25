@@ -94,7 +94,7 @@ captured: 2026-12-24
 created_at: 2026-12-24T09:41:07+02:00
 ---
 
-Call Oleg about the contract before Friday and forward the edits to section two.
+Call Taras about the contract before Friday and forward the edits to section two.
 ```
 
 The file is `2026-12-24-094107.md`: UTF-8, front matter Obsidian understands, then the transcript. What Shepit promises about it:

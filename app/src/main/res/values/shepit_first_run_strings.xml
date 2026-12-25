@@ -8,7 +8,7 @@
     <string name="shepit_first_run_welcome_title_italic">the rest</string>
     <string name="shepit_first_run_welcome_body">Dictation in any app, and voice notes straight into Obsidian.</string>
     <string name="shepit_first_run_welcome_sample_meta">Today, 14:32 · Inbox</string>
-    <string name="shepit_first_run_welcome_sample_note">Call Oleg about the contract before Friday and forward the edits to section two.</string>
+    <string name="shepit_first_run_welcome_sample_note">Call Taras about the contract before Friday and forward the edits to section two.</string>
     <string name="shepit_first_run_start">Start</string>
     <string name="shepit_first_run_all_set">I have everything set up</string>
 
@@ -66,7 +66,7 @@
     <string name="shepit_first_run_folder_change">Change</string>
     <string name="shepit_first_run_folder_choose_again">Choose again</string>
     <string name="shepit_first_run_folder_checking">Checking…</string>
-    <string name="shepit_first_run_folder_sample_note">Call Oleg about the contract before Friday.</string>
+    <string name="shepit_first_run_folder_sample_note">Call Taras about the contract before Friday.</string>
 
     <!-- Quick launch (01 · 6) -->
     <string name="shepit_first_run_quick_title">Record in one tap</string>

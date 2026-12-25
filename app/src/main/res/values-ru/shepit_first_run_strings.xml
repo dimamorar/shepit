@@ -6,7 +6,7 @@
     <string name="shepit_first_run_welcome_title_italic">Остальное</string>
     <string name="shepit_first_run_welcome_body">Диктовка в любом приложении и голосовые заметки сразу в Obsidian.</string>
     <string name="shepit_first_run_welcome_sample_meta">Сегодня, 14:32 · Inbox</string>
-    <string name="shepit_first_run_welcome_sample_note">Позвонить Олегу насчёт договора до пятницы и переслать правки по второму разделу.</string>
+    <string name="shepit_first_run_welcome_sample_note">Позвонить Тарасу насчёт договора до пятницы и переслать правки по второму разделу.</string>
     <string name="shepit_first_run_start">Начать</string>
     <string name="shepit_first_run_all_set">У меня уже всё настроено</string>
 
@@ -59,7 +59,7 @@
     <string name="shepit_first_run_folder_change">Сменить</string>
     <string name="shepit_first_run_folder_choose_again">Выбрать заново</string>
     <string name="shepit_first_run_folder_checking">Проверяю…</string>
-    <string name="shepit_first_run_folder_sample_note">Позвонить Олегу насчёт договора до пятницы.</string>
+    <string name="shepit_first_run_folder_sample_note">Позвонить Тарасу насчёт договора до пятницы.</string>
 
     <string name="shepit_first_run_quick_title">Запись в одно касание</string>
     <string name="shepit_first_run_quick_title_italic">одно</string>
